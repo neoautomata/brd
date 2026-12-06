@@ -1032,8 +1032,8 @@ func TestViewNativeWeatherPanel(t *testing.T) {
 				t.Errorf("missing %q in rendered weather panel", want)
 			}
 		}
-		if strings.Index(body, `▼ 7°`) >= strings.Index(body, `>12°<`) || strings.Index(body, `>12°<`) >= strings.Index(body, `▲ 18°`) {
-			t.Errorf("expected low temp left of current and high temp right of current")
+		if strings.Index(body, `▲ 18°`) >= strings.Index(body, `▼ 7°`) || strings.Index(body, `▼ 7°`) >= strings.Index(body, `>12°<`) {
+			t.Errorf("expected stacked high/low to the left of current temp")
 		}
 		if strings.Contains(body, "ZgotmplZ") {
 			t.Errorf("template escaping produced ZgotmplZ")

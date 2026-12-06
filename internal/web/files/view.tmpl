@@ -312,11 +312,18 @@
 		.weather-temps {
 			display: flex;
 			flex-direction: row;
-			align-items: baseline;
+			align-items: center;
 			justify-content: center;
 			line-height: 1;
 			gap: 8px;
 			white-space: nowrap;
+		}
+		.weather-hilo {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 4px;
 		}
 		.weather-temp-hi,
 		.weather-temp-lo {
@@ -328,25 +335,22 @@
 			font-weight: 800;
 			letter-spacing: -1px;
 		}
-		.weather-details {
+		.weather-precip {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			gap: 5px;
+			font-size: 28px;
+			font-weight: 700;
+			line-height: 1;
+			white-space: nowrap;
+		}
+		.weather-meta {
 			display: flex;
 			flex-direction: column;
 			align-items: flex-end;
 			justify-content: center;
 			gap: 6px;
-		}
-		.weather-precip {
-			display: inline-flex;
-			align-items: center;
-			gap: 5px;
-			font-size: 28px;
-			font-weight: 700;
-			line-height: 1;
-		}
-		.weather-meta {
-			display: inline-flex;
-			align-items: center;
-			gap: 12px;
 			font-size: 18px;
 			font-weight: 700;
 			line-height: 1;
@@ -449,41 +453,36 @@
 								{{ end }}
 							</svg>
 							<div class="weather-temps">
-								{{ if .weather.IsToday }}
-								<span class="weather-temp-lo">▼ {{ .weather.LowTempC }}°</span>
-								<span class="weather-temp-cur">{{ .weather.CurrentTempC }}°</span>
-								<span class="weather-temp-hi">▲ {{ .weather.HighTempC }}°</span>
-								{{ else }}
-								<span class="weather-temp-lo">▼ {{ .weather.LowTempC }}°</span>
-								<span class="weather-temp-cur">{{ .weather.HighTempC }}°</span>
-								{{ end }}
+								<div class="weather-hilo">
+									<span class="weather-temp-hi">▲ {{ .weather.HighTempC }}°</span>
+									<span class="weather-temp-lo">▼ {{ .weather.LowTempC }}°</span>
+								</div>
+								{{ if .weather.IsToday }}<span class="weather-temp-cur">{{ .weather.CurrentTempC }}°</span>{{ end }}
 							</div>
-							<div class="weather-details">
-								<div class="weather-precip" aria-label="Precipitation chance {{ .weather.PrecipChance }} percent">
-									<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<path d="M12 3a9 9 0 0 1 9 9H3a9 9 0 0 1 9-9z" fill="#d4d4d4"/>
-										<path d="M12 12v7a2 2 0 0 1-4 0"/>
+							<div class="weather-precip" aria-label="Precipitation chance {{ .weather.PrecipChance }} percent">
+								<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									<path d="M12 3a9 9 0 0 1 9 9H3a9 9 0 0 1 9-9z" fill="#d4d4d4"/>
+									<path d="M12 12v7a2 2 0 0 1-4 0"/>
+								</svg>
+								<span>{{ .weather.PrecipChance }}%</span>
+							</div>
+							{{ if .weather.IsToday }}
+							<div class="weather-meta">
+								<span class="weather-metric" aria-label="Humidity {{ .weather.HumidityPct }} percent">
+									<svg width="16" height="16" viewBox="0 0 24 24" fill="#d4d4d4" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true">
+										<path d="M12 2.7l5.7 6.8a8 8 0 1 1-11.4 0L12 2.7z"/>
 									</svg>
-									<span>{{ .weather.PrecipChance }}%</span>
-								</div>
-								{{ if .weather.IsToday }}
-								<div class="weather-meta">
-									<span class="weather-metric" aria-label="Humidity {{ .weather.HumidityPct }} percent">
-										<svg width="16" height="16" viewBox="0 0 24 24" fill="#d4d4d4" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true">
-											<path d="M12 2.7l5.7 6.8a8 8 0 1 1-11.4 0L12 2.7z"/>
-										</svg>
-										<span>{{ .weather.HumidityPct }}%</span>
-									</span>
-									<span class="weather-metric" aria-label="Pressure {{ .weather.PressureHPa }} hPa {{ .weather.PressureTrend }}">
-										<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-											<circle cx="12" cy="12" r="9"/>
-											<line x1="12" y1="12" x2="16" y2="8"/>
-										</svg>
-										<span>{{ .weather.PressureHPa }}{{ if eq .weather.PressureTrend "up" }}↑{{ else if eq .weather.PressureTrend "down" }}↓{{ else }}→{{ end }}</span>
-									</span>
-								</div>
-								{{ end }}
+									<span>{{ .weather.HumidityPct }}%</span>
+								</span>
+								<span class="weather-metric" aria-label="Pressure {{ .weather.PressureHPa }} hPa {{ .weather.PressureTrend }}">
+									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<circle cx="12" cy="12" r="9"/>
+										<line x1="12" y1="12" x2="16" y2="8"/>
+									</svg>
+									<span>{{ .weather.PressureHPa }}{{ if eq .weather.PressureTrend "up" }}↑{{ else if eq .weather.PressureTrend "down" }}↓{{ else }}→{{ end }}</span>
+								</span>
 							</div>
+							{{ end }}
 						</div>
 						{{ if .weather.HasHourly }}
 						<div class="weather-charts">
