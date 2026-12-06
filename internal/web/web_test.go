@@ -16,6 +16,7 @@ import (
 	"github.com/neoautomata/brd/internal/config"
 	"github.com/neoautomata/brd/internal/metrics"
 	"github.com/neoautomata/brd/internal/transit"
+	"github.com/neoautomata/brd/internal/weather"
 )
 
 type stubCalendar struct {
@@ -963,6 +964,84 @@ func TestViewBatteryStatusDisplay(t *testing.T) {
 		}
 		if strings.Contains(body, `class="battery-fill"`) {
 			t.Errorf("expected no battery-fill element when reading is stale/unknown")
+		}
+	})
+}
+
+type stubWeather struct {
+	day weather.DayWeather
+}
+
+func (s stubWeather) ForDate(_ context.Context, _ string, _ time.Time, _ *time.Location) weather.DayWeather {
+	return s.day
+}
+
+func TestViewNativeWeatherPanel(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
+
+	t.Run("renders today high current low precip humidity pressure trend", func(t *testing.T) {
+		cfg := &config.Config{DataDir: t.TempDir()}
+		srv := NewServer(Dependencies{
+			Config: cfg,
+			Weather: stubWeather{day: weather.DayWeather{
+				Available:      true,
+				IsToday:        true,
+				CurrentTempC:   12,
+				HighTempC:      18,
+				LowTempC:       7,
+				Condition:      weather.CondRain,
+				ConditionLabel: "Rain",
+				PrecipChance:   65,
+				HumidityPct:    78,
+				PressureHPa:    1020,
+				PressureTrend:  weather.TrendUp,
+			}},
+			Now: func() time.Time { return now },
+		})
+		rr := httptest.NewRecorder()
+		srv.ReadOnlyHandler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rr.Code)
+		}
+		body := rr.Body.String()
+		for _, want := range []string{
+			`class="weather-panel"`,
+			`▲ 18°`,
+			`>12°<`,
+			`▼ 7°`,
+			`>65%<`,
+			`>78%<`,
+			`>1020↑<`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("missing %q in rendered weather panel", want)
+			}
+		}
+	})
+
+	t.Run("renders falling pressure arrow", func(t *testing.T) {
+		cfg := &config.Config{DataDir: t.TempDir()}
+		srv := NewServer(Dependencies{
+			Config: cfg,
+			Weather: stubWeather{day: weather.DayWeather{
+				Available:      true,
+				IsToday:        true,
+				CurrentTempC:   5,
+				HighTempC:      8,
+				LowTempC:       1,
+				Condition:      weather.CondSnow,
+				ConditionLabel: "Snow",
+				PrecipChance:   80,
+				HumidityPct:    90,
+				PressureHPa:    1005,
+				PressureTrend:  weather.TrendDown,
+			}},
+			Now: func() time.Time { return now },
+		})
+		rr := httptest.NewRecorder()
+		srv.ReadOnlyHandler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+		if !strings.Contains(rr.Body.String(), `>1005↓<`) {
+			t.Errorf("expected falling pressure arrow 1005↓")
 		}
 	})
 }

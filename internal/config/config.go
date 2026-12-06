@@ -23,11 +23,13 @@ const (
 	defaultRetentionDays           = 7
 	defaultTransitCacheSeconds     = 600
 	defaultTransitMaxDepartures    = 4
+	defaultWeatherCacheSeconds     = 900
 	defaultVMetricsPushIntervalSec = 60
 
 	maxRegenIntervalSeconds        = 604800 // 7 days
 	maxRetentionDays               = 3650   // 10 years
 	maxTransitCacheSeconds         = 86400  // 24 hours
+	maxWeatherCacheSeconds         = 86400  // 24 hours
 	maxVMetricsPushIntervalSeconds = 86400  // 24 hours
 )
 
@@ -44,6 +46,24 @@ type TransitConfig struct {
 // CacheDuration returns the transit cache lifetime as a time.Duration.
 func (tc TransitConfig) CacheDuration() time.Duration {
 	return time.Duration(tc.CacheDurationSeconds) * time.Second
+}
+
+// WeatherConfig holds Open-Meteo location and caching settings.
+type WeatherConfig struct {
+	Latitude             *float64 `json:"latitude"`
+	Longitude            *float64 `json:"longitude"`
+	CacheDurationSeconds int      `json:"cache_duration_seconds"`
+	APIURL               string   `json:"api_url"`
+}
+
+// Enabled reports whether latitude and longitude are both configured.
+func (wc WeatherConfig) Enabled() bool {
+	return wc.Latitude != nil && wc.Longitude != nil
+}
+
+// CacheDuration returns the weather cache lifetime as a time.Duration.
+func (wc WeatherConfig) CacheDuration() time.Duration {
+	return time.Duration(wc.CacheDurationSeconds) * time.Second
 }
 
 // Config holds validated runtime settings for the brd server.
@@ -63,6 +83,7 @@ type Config struct {
 	EditorUsers                 []string      `json:"editor_users"`
 	Calendars                   []string      `json:"calendars"`
 	Transit                     TransitConfig `json:"transit"`
+	Weather                     WeatherConfig `json:"weather"`
 	WeatherWidgetHTML           string        `json:"weather_widget_html"`
 	VMetricsHost                string        `json:"vmetrics_host"`
 	VMetricsPushIntervalSeconds int           `json:"vmetrics_push_interval_seconds"`
@@ -100,6 +121,9 @@ func Parse(data []byte, baseDir string) (*Config, error) {
 		Transit: TransitConfig{
 			CacheDurationSeconds: defaultTransitCacheSeconds,
 			MaxDepartures:        defaultTransitMaxDepartures,
+		},
+		Weather: WeatherConfig{
+			CacheDurationSeconds: defaultWeatherCacheSeconds,
 		},
 	}
 
@@ -228,6 +252,34 @@ func (c *Config) validateAndNormalize(baseDir string) error {
 	c.Transit.Lines, normErr = normalizeStringList("transit.lines", c.Transit.Lines, false)
 	if normErr != nil {
 		return normErr
+	}
+
+	if (c.Weather.Latitude == nil) != (c.Weather.Longitude == nil) {
+		return errors.New("weather.latitude and weather.longitude must both be set")
+	}
+	if c.Weather.Latitude != nil {
+		lat := *c.Weather.Latitude
+		lon := *c.Weather.Longitude
+		if lat < -90 || lat > 90 {
+			return fmt.Errorf("weather.latitude must be between -90 and 90, got %v", lat)
+		}
+		if lon < -180 || lon > 180 {
+			return fmt.Errorf("weather.longitude must be between -180 and 180, got %v", lon)
+		}
+	}
+	if c.Weather.CacheDurationSeconds <= 0 {
+		return fmt.Errorf("weather.cache_duration_seconds must be positive, got %d", c.Weather.CacheDurationSeconds)
+	}
+	if c.Weather.CacheDurationSeconds > maxWeatherCacheSeconds {
+		return fmt.Errorf("weather.cache_duration_seconds exceeds maximum %d, got %d", maxWeatherCacheSeconds, c.Weather.CacheDurationSeconds)
+	}
+	c.Weather.APIURL = strings.TrimSpace(c.Weather.APIURL)
+	if c.Weather.APIURL != "" {
+		u, err := url.Parse(c.Weather.APIURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("invalid weather.api_url %q", c.Weather.APIURL)
+		}
+		c.Weather.APIURL = u.String()
 	}
 
 	c.VMetricsHost = strings.TrimSpace(c.VMetricsHost)

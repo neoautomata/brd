@@ -364,6 +364,31 @@ func TestParseValidationErrors(t *testing.T) {
 			wantErr: "vmetrics_push_interval_seconds exceeds maximum",
 		},
 		{
+			name:    "weather latitude without longitude",
+			json:    `{"data_dir":"/tmp/brd","weather":{"latitude":47.37}}`,
+			wantErr: "weather.latitude and weather.longitude must both be set",
+		},
+		{
+			name:    "weather latitude out of range",
+			json:    `{"data_dir":"/tmp/brd","weather":{"latitude":95,"longitude":8.5}}`,
+			wantErr: "weather.latitude must be between -90 and 90",
+		},
+		{
+			name:    "weather longitude out of range",
+			json:    `{"data_dir":"/tmp/brd","weather":{"latitude":47.3,"longitude":185}}`,
+			wantErr: "weather.longitude must be between -180 and 180",
+		},
+		{
+			name:    "weather zero cache_duration_seconds",
+			json:    `{"data_dir":"/tmp/brd","weather":{"cache_duration_seconds":0}}`,
+			wantErr: "weather.cache_duration_seconds must be positive",
+		},
+		{
+			name:    "weather invalid api_url scheme",
+			json:    `{"data_dir":"/tmp/brd","weather":{"api_url":"ftp://example.com"}}`,
+			wantErr: "invalid weather.api_url",
+		},
+		{
 			name:    "trusted proxy tag empty name after prefix",
 			json:    `{"data_dir":"/tmp/brd","trust_webauth_header":true,"trusted_proxy_tags":["tag:"]}`,
 			wantErr: `must start with "tag:"`,

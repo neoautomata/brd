@@ -24,6 +24,7 @@ import (
 	"github.com/neoautomata/brd/internal/config"
 	"github.com/neoautomata/brd/internal/metrics"
 	"github.com/neoautomata/brd/internal/transit"
+	"github.com/neoautomata/brd/internal/weather"
 	"github.com/neoautomata/brd/internal/web"
 )
 
@@ -156,6 +157,21 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 		TrustedProxyTags: cfg.TrustedProxyTags,
 	}
 	authorizer := auth.NewAuthorizer(cfg.AdminUsers, cfg.EditorUsers, tsResolver)
+	var weatherProvider web.WeatherProvider
+	if cfg.Weather.Enabled() {
+		weatherSvc, err := weather.NewService(weather.Options{
+			Latitude:      *cfg.Weather.Latitude,
+			Longitude:     *cfg.Weather.Longitude,
+			Timezone:      cfg.Timezone,
+			APIURL:        cfg.Weather.APIURL,
+			CacheDuration: cfg.Weather.CacheDuration(),
+		})
+		if err != nil {
+			return fmt.Errorf("create weather service: %w", err)
+		}
+		weatherProvider = weatherSvc
+	}
+
 	var batteryProvider web.BatteryProvider
 	if batteryClient != nil {
 		batteryProvider = batteryClient
@@ -167,6 +183,7 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 		Transit:     transitSvc,
 		Regenerator: captureSvc,
 		Battery:     batteryProvider,
+		Weather:     weatherProvider,
 		Metrics:     metricsReg,
 	})
 

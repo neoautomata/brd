@@ -24,6 +24,7 @@ import (
 	"github.com/neoautomata/brd/internal/sanitize"
 	"github.com/neoautomata/brd/internal/timeutil"
 	"github.com/neoautomata/brd/internal/transit"
+	"github.com/neoautomata/brd/internal/weather"
 )
 
 const (
@@ -78,6 +79,11 @@ type BatteryProvider interface {
 	LatestBattery(ctx context.Context) metrics.BatteryReading
 }
 
+// WeatherProvider supplies daily and current weather for a display date.
+type WeatherProvider interface {
+	ForDate(ctx context.Context, dateStr string, now time.Time, loc *time.Location) weather.DayWeather
+}
+
 // Dependencies groups all collaborators injected into Server.
 type Dependencies struct {
 	Config      *config.Config
@@ -86,6 +92,7 @@ type Dependencies struct {
 	Transit     TransitProvider
 	Regenerator ImageRegenerator
 	Battery     BatteryProvider
+	Weather     WeatherProvider
 	Metrics     *metrics.Registry
 	Now         func() time.Time
 }
@@ -98,6 +105,7 @@ type Server struct {
 	transit     TransitProvider
 	regenerator ImageRegenerator
 	battery     BatteryProvider
+	weather     WeatherProvider
 	metrics     *metrics.Registry
 	nowFn       func() time.Time
 
@@ -125,6 +133,7 @@ func NewServer(deps Dependencies) *Server {
 		transit:     deps.Transit,
 		regenerator: deps.Regenerator,
 		battery:     deps.Battery,
+		weather:     deps.Weather,
 		metrics:     deps.Metrics,
 		nowFn:       nowFn,
 		csrfTokens:  make(map[string]csrfEntry),
@@ -266,6 +275,11 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var dayWeather weather.DayWeather
+	if s.weather != nil {
+		dayWeather = s.weather.ForDate(r.Context(), dateStr, now, s.cfg.Location)
+	}
+
 	todayMidnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, s.cfg.Location)
 	targetMidnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, s.cfg.Location)
 	maxDate := todayMidnight.AddDate(0, 0, maxUpdateHorizonDays)
@@ -277,6 +291,7 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 
 	data := map[string]any{
 		"dateHeader":         t.Format("Mon, Jan _2"),
+		"weather":            dayWeather,
 		"batteryShow":        batteryShow,
 		"batteryKnown":       batteryKnown,
 		"batteryPercent":     batteryPercent,

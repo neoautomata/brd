@@ -52,6 +52,7 @@ The server lives in `cmd/brd` and `internal/*` under module `github.com/neoautom
 | `internal/sanitize` | Allowlist HTML and CSS sanitizer with SSRF-hardened rules for image URLs |
 | `internal/calendar` | Google Calendar OAuth2 flow with PKCE, atomic token storage, and event rendering |
 | `internal/transit` | Cached stationboard HTTP client with stale fallback and departure formatting |
+| `internal/weather` | Cached Open-Meteo weather client with WMO icon mapping and pressure trend calculation |
 | `internal/capture` | Headless Chromium (`chromedp`) screenshot capture, conversion, and retention |
 | `internal/imgconv` | Pure-Go 540x960 center-crop, ITU-R 601-2 grayscale, 90° CCW rotation, and 4bpp packing |
 | `internal/atomicfile` | Synced temporary-file and rename helper for atomic writes |
@@ -140,7 +141,8 @@ The loader resolves a relative `data_dir` path against the directory that contai
 | `editor_users` | `[]` | Email addresses allowed to open `/edit` and submit `/update` |
 | `calendars` | `[]` | Google Calendar IDs queried for daily events |
 | `transit` | `{}` | Public transit settings (`cache_duration_seconds`: `600`, `max_departures`: `4`) |
-| `weather_widget_html` | `""` | Optional raw HTML snippet rendered inside `#screenshot_content` |
+| `weather` | `{}` | Optional Open-Meteo weather settings (`latitude`, `longitude`, `cache_duration_seconds`: `900`, `api_url`) |
+| `weather_widget_html` | `""` | Optional legacy raw HTML snippet rendered when `weather` is not configured |
 | `vmetrics_host` | `""` | Optional VictoriaMetrics base URL for periodic Prometheus metric pushes |
 | `vmetrics_push_interval_seconds` | `60` | Seconds between VictoriaMetrics pushes when `vmetrics_host` is set (1 to 86,400) |
 

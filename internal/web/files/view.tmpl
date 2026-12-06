@@ -276,6 +276,70 @@
 			margin-left: 1px;
 		}
 
+		.weather-panel {
+			width: 100%;
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			padding: 4px 8px 6px;
+			border-bottom: 2px solid #000000;
+			margin-bottom: 4px;
+			color: #000000;
+		}
+		.weather-icon {
+			width: 64px;
+			height: 64px;
+			flex-shrink: 0;
+		}
+		.weather-temps {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			line-height: 1;
+			gap: 2px;
+		}
+		.weather-temp-hi,
+		.weather-temp-lo {
+			font-size: 18px;
+			font-weight: 700;
+		}
+		.weather-temp-cur {
+			font-size: 42px;
+			font-weight: 800;
+			letter-spacing: -1px;
+		}
+		.weather-details {
+			display: flex;
+			flex-direction: column;
+			align-items: flex-end;
+			justify-content: center;
+			gap: 6px;
+		}
+		.weather-precip {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			font-size: 28px;
+			font-weight: 700;
+			line-height: 1;
+		}
+		.weather-meta {
+			display: inline-flex;
+			align-items: center;
+			gap: 12px;
+			font-size: 18px;
+			font-weight: 700;
+			line-height: 1;
+		}
+		.weather-metric {
+			display: inline-flex;
+			align-items: center;
+			gap: 3px;
+			white-space: nowrap;
+		}
+
 		@media (prefers-reduced-motion: reduce) {
 			*, *::before, *::after {
 				transition-duration: 0.01ms !important;
@@ -316,7 +380,95 @@
 						</div>
 						{{ end }}
 						<h1 style="text-align: center; margin: 0px; font-size: 64px;">{{ .dateHeader }}</h1>
+						{{ if .weather.Available }}
+						<div class="weather-panel" aria-label="Weather {{ .weather.ConditionLabel }}">
+							<svg class="weather-icon" viewBox="0 0 64 64" fill="none" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								{{ if eq .weather.Condition "clear" }}
+								<circle cx="32" cy="32" r="12" fill="#e0e0e0"/>
+								<line x1="32" y1="6" x2="32" y2="14"/>
+								<line x1="32" y1="50" x2="32" y2="58"/>
+								<line x1="6" y1="32" x2="14" y2="32"/>
+								<line x1="50" y1="32" x2="58" y2="32"/>
+								<line x1="13.6" y1="13.6" x2="19.3" y2="19.3"/>
+								<line x1="44.7" y1="44.7" x2="50.4" y2="50.4"/>
+								<line x1="50.4" y1="13.6" x2="44.7" y2="19.3"/>
+								<line x1="19.3" y1="44.7" x2="13.6" y2="50.4"/>
+								{{ else if eq .weather.Condition "partly_cloudy" }}
+								<circle cx="24" cy="24" r="9" fill="#e0e0e0"/>
+								<line x1="24" y1="7" x2="24" y2="12"/>
+								<line x1="7" y1="24" x2="12" y2="24"/>
+								<line x1="12" y1="12" x2="15.5" y2="15.5"/>
+								<line x1="36" y1="12" x2="32.5" y2="15.5"/>
+								<path d="M22 48h26a10 10 0 0 0 2-19.8A13 13 0 0 0 25 27a9 9 0 0 0-3 21z" fill="#ffffff"/>
+								{{ else if eq .weather.Condition "fog" }}
+								<path d="M16 32h32a9 9 0 0 0 1-17.9A12 12 0 0 0 26 12a10 10 0 0 0-10 20z" fill="#d4d4d4"/>
+								<line x1="10" y1="40" x2="54" y2="40"/>
+								<line x1="14" y1="48" x2="50" y2="48"/>
+								<line x1="18" y1="56" x2="46" y2="56"/>
+								{{ else if eq .weather.Condition "drizzle" }}
+								<path d="M16 36h32a9 9 0 0 0 1-17.9A12 12 0 0 0 26 16a10 10 0 0 0-10 20z" fill="#d4d4d4"/>
+								<line x1="22" y1="43" x2="20" y2="49"/>
+								<line x1="32" y1="43" x2="30" y2="49"/>
+								<line x1="42" y1="43" x2="40" y2="49"/>
+								{{ else if eq .weather.Condition "rain" }}
+								<path d="M16 34h32a9 9 0 0 0 1-17.9A12 12 0 0 0 26 14a10 10 0 0 0-10 20z" fill="#bdbdbd"/>
+								<line x1="20" y1="41" x2="16" y2="53"/>
+								<line x1="32" y1="41" x2="28" y2="55"/>
+								<line x1="44" y1="41" x2="40" y2="53"/>
+								{{ else if eq .weather.Condition "snow" }}
+								<path d="M16 34h32a9 9 0 0 0 1-17.9A12 12 0 0 0 26 14a10 10 0 0 0-10 20z" fill="#e0e0e0"/>
+								<circle cx="20" cy="45" r="2.2" fill="#000000"/>
+								<circle cx="32" cy="48" r="2.2" fill="#000000"/>
+								<circle cx="44" cy="45" r="2.2" fill="#000000"/>
+								<circle cx="26" cy="54" r="2.2" fill="#000000"/>
+								<circle cx="38" cy="54" r="2.2" fill="#000000"/>
+								{{ else if eq .weather.Condition "thunderstorm" }}
+								<path d="M16 34h32a9 9 0 0 0 1-17.9A12 12 0 0 0 26 14a10 10 0 0 0-10 20z" fill="#9e9e9e"/>
+								<polygon points="34,36 24,48 31,48 28,58 40,45 33,45" fill="#000000" stroke="none"/>
+								{{ else }}
+								<path d="M16 44h32a10 10 0 0 0 1.5-19.9A13 13 0 0 0 24.5 22a11 11 0 0 0-8.5 22z" fill="#d4d4d4"/>
+								{{ end }}
+							</svg>
+							<div class="weather-temps">
+								{{ if .weather.IsToday }}
+								<span class="weather-temp-hi">▲ {{ .weather.HighTempC }}°</span>
+								<span class="weather-temp-cur">{{ .weather.CurrentTempC }}°</span>
+								<span class="weather-temp-lo">▼ {{ .weather.LowTempC }}°</span>
+								{{ else }}
+								<span class="weather-temp-cur">{{ .weather.HighTempC }}°</span>
+								<span class="weather-temp-lo">▼ {{ .weather.LowTempC }}°</span>
+								{{ end }}
+							</div>
+							<div class="weather-details">
+								<div class="weather-precip" aria-label="Precipitation chance {{ .weather.PrecipChance }} percent">
+									<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+										<path d="M12 3a9 9 0 0 1 9 9H3a9 9 0 0 1 9-9z" fill="#d4d4d4"/>
+										<path d="M12 12v7a2 2 0 0 1-4 0"/>
+									</svg>
+									<span>{{ .weather.PrecipChance }}%</span>
+								</div>
+								{{ if .weather.IsToday }}
+								<div class="weather-meta">
+									<span class="weather-metric" aria-label="Humidity {{ .weather.HumidityPct }} percent">
+										<svg width="16" height="16" viewBox="0 0 24 24" fill="#d4d4d4" stroke="#000000" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true">
+											<path d="M12 2.7l5.7 6.8a8 8 0 1 1-11.4 0L12 2.7z"/>
+										</svg>
+										<span>{{ .weather.HumidityPct }}%</span>
+									</span>
+									<span class="weather-metric" aria-label="Pressure {{ .weather.PressureHPa }} hPa {{ .weather.PressureTrend }}">
+										<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+											<circle cx="12" cy="12" r="9"/>
+											<line x1="12" y1="12" x2="16" y2="8"/>
+										</svg>
+										<span>{{ .weather.PressureHPa }}{{ if eq .weather.PressureTrend "up" }}↑{{ else if eq .weather.PressureTrend "down" }}↓{{ else }}→{{ end }}</span>
+									</span>
+								</div>
+								{{ end }}
+							</div>
+						</div>
+						{{ else }}
 						<div class="weather-widget">{{ .weatherWidgetHTML }}</div>
+						{{ end }}
 						<div style="flex: 1 1 auto; width: 100%; display: flex; flex-direction: column; align-items: center; overflow: hidden; margin-bottom: 10px;">
 							{{ .calData }}{{ .fileContent }}
 						</div>

@@ -35,6 +35,11 @@
     ],
     "max_departures": 4
   },
+  "weather": {
+    "latitude": 47.3769,
+    "longitude": 8.5417,
+    "cache_duration_seconds": 900
+  },
   "weather_widget_html": "",
   "vmetrics_host": "",
   "vmetrics_push_interval_seconds": 60

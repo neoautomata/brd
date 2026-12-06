@@ -562,11 +562,7 @@ func (s *Service) RenderHTML(ctx context.Context, t time.Time) (string, error) {
 				}
 			}
 			if len(tomorrowLines) > 0 {
-				spacing := ""
-				if len(lines) > 0 {
-					spacing = ` style="padding-top: 24px;"`
-				}
-				lines = append(lines, "<li"+spacing+"><b>Tomorrow ...</b></li>")
+				lines = append(lines, `<li class="tomorrow-divider" style="list-style: none; margin: 8px 0 8px -20px; border-top: 2px solid #000;"></li>`)
 				lines = append(lines, tomorrowLines...)
 			}
 		}

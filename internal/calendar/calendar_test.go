@@ -83,8 +83,8 @@ func TestRenderHTMLDedupeSortAndTomorrowSkip(t *testing.T) {
 	if strings.Contains(out, "Ended") {
 		t.Errorf("expected past event filtered out, got %q", out)
 	}
-	if strings.Contains(out, "Tomorrow ...") {
-		t.Errorf("expected Tomorrow header skipped when all tomorrow events filtered out, got %q", out)
+	if strings.Contains(out, "tomorrow-divider") {
+		t.Errorf("expected tomorrow divider skipped when all tomorrow events filtered out, got %q", out)
 	}
 }
 
@@ -152,8 +152,8 @@ func TestRenderHTMLDSTFallbackMultiDayDedupeAndEndlessEvents(t *testing.T) {
 	if strings.Count(out, "Night Shift") != 1 {
 		t.Errorf("overnight event duplicated across tomorrow: %q", out)
 	}
-	if !strings.Contains(out, "Monday Sync") || !strings.Contains(out, "Tomorrow ...") {
-		t.Errorf("expected Tomorrow section with Monday Sync, got %q", out)
+	if !strings.Contains(out, "Monday Sync") || !strings.Contains(out, "tomorrow-divider") {
+		t.Errorf("expected tomorrow divider with Monday Sync, got %q", out)
 	}
 }
 
