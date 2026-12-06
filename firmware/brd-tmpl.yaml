@@ -170,6 +170,18 @@ globals:
   - id: ota_lock_held
     type: bool
     initial_value: 'false'
+  - id: wifi_connect_ms
+    type: uint32_t
+    initial_value: '0'
+  - id: image_fetch_ms
+    type: uint32_t
+    initial_value: '0'
+  - id: epd_refresh_ms
+    type: uint32_t
+    initial_value: '0'
+  - id: epd_refresh_start_ms
+    type: uint32_t
+    initial_value: '0'
 
 ota:
   - platform: esphome
@@ -401,6 +413,9 @@ interval:
               - lambda: 'return !brd_power::is_sleep_locked();'
           then:
             - logger.log: "The device reached the battery awake limit. Starting deep sleep."
+            - lambda: |-
+                brd_power::rtc_state.awake_failsafe_count++;
+                brd_power::rtc_state.update_crc();
             - script.execute: enter_sleep
 
 script:
@@ -428,6 +443,9 @@ script:
             - logger.log: "The sleep sequence is active. The device ignores WiFi reconnect."
             - script.stop: wifi_connect_flow
       - lambda: |-
+          if (id(wifi_connect_ms) == 0U) {
+            id(wifi_connect_ms) = millis();
+          }
           id(image_download_complete) = false;
           id(image_failed) = false;
       - script.execute: sample_batt
@@ -513,6 +531,14 @@ script:
             - lambda: 'id(refresh_pending) = false;'
             - logger.log: "The firmware checks the image version."
             - lambda: |-
+                const uint32_t fetch_start_ms = millis();
+                id(image_fetch_ms) = 0U;
+                id(epd_refresh_ms) = 0U;
+                struct FetchTimer {
+                  uint32_t start;
+                  ~FetchTimer() { id(image_fetch_ms) = millis() - start; }
+                } fetch_timer{fetch_start_ms};
+
                 id(image_is_new) = false;
                 id(image_failed) = false;
                 id(pending_img_hash).clear();
@@ -654,10 +680,12 @@ script:
                   lambda: 'return id(image_is_new);'
                 then:
                   - lambda: |-
+                      id(epd_refresh_start_ms) = millis();
                       esp_wifi_set_ps(WIFI_PS_MAX_MODEM);
                       brd_power::epd_refresh_active = true;
                   - component.update: t5_display
                   - lambda: |-
+                      id(epd_refresh_ms) = millis() - id(epd_refresh_start_ms);
                       esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
                       brd_power::epd_refresh_active = false;
                       brd_power::poweroff_epd_rails_idle();
@@ -790,6 +818,15 @@ script:
               id(ntp_sync_requested), id(ntp_synced_this_run), id(rtc_saved_this_run));
           telem.rtc_sync_age_sec = brd_power::compute_rtc_sync_age(
               now_epoch, brd_power::rtc_state.last_rtc_sync_epoch);
+          telem.usb_power_active = brd_power::rtc_state.staying_awake_usb;
+          telem.next_sleep_secs = brd_power::rtc_state.staying_awake_usb ? 0U : id(sleep_seconds);
+          telem.wifi_rssi_dbm = brd_power::read_wifi_rssi_dbm();
+          telem.wifi_connect_secs = id(wifi_connect_ms) / 1000.0f;
+          telem.image_fetch_secs = id(image_fetch_ms) / 1000.0f;
+          telem.epd_refresh_secs = id(epd_refresh_ms) / 1000.0f;
+          telem.wifi_timeout_count = brd_power::rtc_state.wifi_timeout_count;
+          telem.awake_failsafe_count = brd_power::rtc_state.awake_failsafe_count;
+          telem.rtc_arm_fail_count = brd_power::rtc_state.rtc_arm_fail_count;
 
           char line[384];
           const int line_len = brd_power::format_vlogs_message(line, sizeof(line), telem);
@@ -826,7 +863,7 @@ script:
           }
 
           if (std::strlen("${vmetrics_host}") > 0) {
-            char prom[640];
+            char prom[1536];
             const int prom_len = brd_power::format_vmetrics_prometheus(prom, sizeof(prom), telem);
             if (prom_len > 0 && static_cast<size_t>(prom_len) < sizeof(prom)) {
               post("prometheus",
@@ -877,6 +914,9 @@ script:
                   lambda: 'return !brd_power::rtc_state.staying_awake_usb;'
                 then:
                   - logger.log: "WiFi connection exceeded the timeout. The device starts deep sleep."
+                  - lambda: |-
+                      brd_power::rtc_state.wifi_timeout_count++;
+                      brd_power::rtc_state.update_crc();
                   - script.execute: plan_next_wake
                   - script.execute: enter_sleep
                 else:
@@ -1000,6 +1040,7 @@ script:
           const bool rtc_arm_ok = brd_rtc::arm_wake(i2c_bus, ${rtc_i2c_addr}, ws);
           if (!rtc_arm_ok) {
             ESP_LOGW("sleep", "The firmware failed to arm the hardware RTC. The device uses the internal timer.");
+            brd_power::rtc_state.rtc_arm_fail_count++;
             esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(clamped_sleep_sec) * 1000000ULL);
           }
 

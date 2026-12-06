@@ -22,6 +22,7 @@ import (
 	"github.com/neoautomata/brd/internal/calendar"
 	"github.com/neoautomata/brd/internal/capture"
 	"github.com/neoautomata/brd/internal/config"
+	"github.com/neoautomata/brd/internal/metrics"
 	"github.com/neoautomata/brd/internal/transit"
 	"github.com/neoautomata/brd/internal/web"
 )
@@ -64,12 +65,22 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 	rootCtx, stopSignals := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer stopSignals()
 
+	metricsReg := metrics.NewRegistry(cfg.TailnetHostname)
+	var metricsPusher *metrics.Pusher
+	if cfg.VMetricsHost != "" {
+		metricsPusher, err = metrics.NewPusher(cfg.VMetricsHost, cfg.VMetricsPushInterval(), metricsReg, nil)
+		if err != nil {
+			return fmt.Errorf("create metrics pusher: %w", err)
+		}
+	}
+
 	calSvc, err := calendar.NewService(rootCtx, calendar.Options{
 		Calendars:        cfg.Calendars,
 		Location:         cfg.Location,
 		TokenFile:        cfg.TokenFile(),
 		RefreshTokenFile: cfg.RefreshTokenFile(),
 		ClientSecretFile: cfg.ClientSecretFile(),
+		Metrics:          metricsReg,
 	})
 	if err != nil {
 		log.Printf("Calendar startup warning: %v", err)
@@ -87,12 +98,14 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 			MaxDepartures:    cfg.Transit.MaxDepartures,
 		},
 	)
+	transitSvc.SetMetrics(metricsReg)
 
 	browserFactory := &capture.ChromedpFactory{
 		ExecPath:  cfg.ChromePath,
 		NoSandbox: cfg.ChromeNoSandbox,
 	}
 	captureSvc := capture.NewService(cfg, browserFactory, nil)
+	captureSvc.SetMetrics(metricsReg)
 
 	var closeCaptureOnce sync.Once
 	closeCapture := func() {
@@ -144,6 +157,7 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 		Calendar:    calSvc,
 		Transit:     transitSvc,
 		Regenerator: captureSvc,
+		Metrics:     metricsReg,
 	})
 
 	// Mount only read-only routes on local_addr so local clients cannot access edit or admin routes.
@@ -192,6 +206,16 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 	ticker := time.NewTicker(cfg.RegenInterval())
 	defer ticker.Stop()
 
+	var metricsWG sync.WaitGroup
+	if metricsPusher != nil {
+		metricsWG.Add(1)
+		log.Printf("Pushing metrics to %s every %s.", cfg.VMetricsHost, cfg.VMetricsPushInterval())
+		go func() {
+			defer metricsWG.Done()
+			metricsPusher.Run(rootCtx)
+		}()
+	}
+
 	log.Printf("Server ready. Regenerating images every %s.", cfg.RegenInterval())
 	for {
 		select {
@@ -200,12 +224,14 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 			closeCapture()
 			regenWG.Wait()
 			shutdownServers(tailnetHTTP, localHTTP)
+			metricsWG.Wait()
 			return nil
 		case srvErr := <-errChan:
 			stopSignals()
 			closeCapture()
 			regenWG.Wait()
 			shutdownServers(tailnetHTTP, localHTTP)
+			metricsWG.Wait()
 			return srvErr
 		case <-ticker.C:
 			triggerRegen()

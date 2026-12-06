@@ -349,6 +349,21 @@ func TestParseValidationErrors(t *testing.T) {
 			wantErr: `must start with "tag:"`,
 		},
 		{
+			name:    "invalid vmetrics_host scheme",
+			json:    `{"data_dir":"/tmp/brd","vmetrics_host":"ftp://metrics.local:8428"}`,
+			wantErr: "invalid vmetrics_host",
+		},
+		{
+			name:    "zero vmetrics_push_interval_seconds",
+			json:    `{"data_dir":"/tmp/brd","vmetrics_push_interval_seconds":0}`,
+			wantErr: "vmetrics_push_interval_seconds must be positive",
+		},
+		{
+			name:    "overflow vmetrics_push_interval_seconds",
+			json:    `{"data_dir":"/tmp/brd","vmetrics_push_interval_seconds":86401}`,
+			wantErr: "vmetrics_push_interval_seconds exceeds maximum",
+		},
+		{
 			name:    "trusted proxy tag empty name after prefix",
 			json:    `{"data_dir":"/tmp/brd","trust_webauth_header":true,"trusted_proxy_tags":["tag:"]}`,
 			wantErr: `must start with "tag:"`,

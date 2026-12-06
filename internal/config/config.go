@@ -15,18 +15,20 @@ import (
 )
 
 const (
-	defaultTimezone             = "UTC"
-	defaultTailnetHostname      = "brd"
-	defaultTailnetAddr          = ":80"
-	defaultLocalAddr            = "127.0.0.1:1234"
-	defaultRegenIntervalSeconds = 300
-	defaultRetentionDays        = 7
-	defaultTransitCacheSeconds  = 600
-	defaultTransitMaxDepartures = 4
+	defaultTimezone                = "UTC"
+	defaultTailnetHostname         = "brd"
+	defaultTailnetAddr             = ":80"
+	defaultLocalAddr               = "127.0.0.1:1234"
+	defaultRegenIntervalSeconds    = 300
+	defaultRetentionDays           = 7
+	defaultTransitCacheSeconds     = 600
+	defaultTransitMaxDepartures    = 4
+	defaultVMetricsPushIntervalSec = 60
 
-	maxRegenIntervalSeconds = 604800 // 7 days
-	maxRetentionDays        = 3650   // 10 years
-	maxTransitCacheSeconds  = 86400  // 24 hours
+	maxRegenIntervalSeconds        = 604800 // 7 days
+	maxRetentionDays               = 3650   // 10 years
+	maxTransitCacheSeconds         = 86400  // 24 hours
+	maxVMetricsPushIntervalSeconds = 86400  // 24 hours
 )
 
 // TransitConfig holds stationboard settings for public transit.
@@ -46,22 +48,24 @@ func (tc TransitConfig) CacheDuration() time.Duration {
 
 // Config holds validated runtime settings for the brd server.
 type Config struct {
-	DataDir              string        `json:"data_dir"`
-	Timezone             string        `json:"timezone"`
-	TailnetHostname      string        `json:"tailnet_hostname"`
-	TailnetAddr          string        `json:"tailnet_addr"`
-	LocalAddr            string        `json:"local_addr"`
-	TrustWebAuthHeader   bool          `json:"trust_webauth_header"`
-	TrustedProxyTags     []string      `json:"trusted_proxy_tags"`
-	ChromePath           string        `json:"chrome_path"`
-	ChromeNoSandbox      bool          `json:"chrome_no_sandbox"`
-	RegenIntervalSeconds int           `json:"regen_interval_seconds"`
-	RetentionDays        int           `json:"retention_days"`
-	AdminUsers           []string      `json:"admin_users"`
-	EditorUsers          []string      `json:"editor_users"`
-	Calendars            []string      `json:"calendars"`
-	Transit              TransitConfig `json:"transit"`
-	WeatherWidgetHTML    string        `json:"weather_widget_html"`
+	DataDir                     string        `json:"data_dir"`
+	Timezone                    string        `json:"timezone"`
+	TailnetHostname             string        `json:"tailnet_hostname"`
+	TailnetAddr                 string        `json:"tailnet_addr"`
+	LocalAddr                   string        `json:"local_addr"`
+	TrustWebAuthHeader          bool          `json:"trust_webauth_header"`
+	TrustedProxyTags            []string      `json:"trusted_proxy_tags"`
+	ChromePath                  string        `json:"chrome_path"`
+	ChromeNoSandbox             bool          `json:"chrome_no_sandbox"`
+	RegenIntervalSeconds        int           `json:"regen_interval_seconds"`
+	RetentionDays               int           `json:"retention_days"`
+	AdminUsers                  []string      `json:"admin_users"`
+	EditorUsers                 []string      `json:"editor_users"`
+	Calendars                   []string      `json:"calendars"`
+	Transit                     TransitConfig `json:"transit"`
+	WeatherWidgetHTML           string        `json:"weather_widget_html"`
+	VMetricsHost                string        `json:"vmetrics_host"`
+	VMetricsPushIntervalSeconds int           `json:"vmetrics_push_interval_seconds"`
 
 	Location *time.Location `json:"-"`
 }
@@ -86,12 +90,13 @@ func Load(path string) (*Config, error) {
 // Parse resolves relative paths against baseDir when baseDir is not empty.
 func Parse(data []byte, baseDir string) (*Config, error) {
 	cfg := &Config{
-		Timezone:             defaultTimezone,
-		TailnetHostname:      defaultTailnetHostname,
-		TailnetAddr:          defaultTailnetAddr,
-		LocalAddr:            defaultLocalAddr,
-		RegenIntervalSeconds: defaultRegenIntervalSeconds,
-		RetentionDays:        defaultRetentionDays,
+		Timezone:                    defaultTimezone,
+		TailnetHostname:             defaultTailnetHostname,
+		TailnetAddr:                 defaultTailnetAddr,
+		LocalAddr:                   defaultLocalAddr,
+		RegenIntervalSeconds:        defaultRegenIntervalSeconds,
+		RetentionDays:               defaultRetentionDays,
+		VMetricsPushIntervalSeconds: defaultVMetricsPushIntervalSec,
 		Transit: TransitConfig{
 			CacheDurationSeconds: defaultTransitCacheSeconds,
 			MaxDepartures:        defaultTransitMaxDepartures,
@@ -225,12 +230,33 @@ func (c *Config) validateAndNormalize(baseDir string) error {
 		return normErr
 	}
 
+	c.VMetricsHost = strings.TrimSpace(c.VMetricsHost)
+	if c.VMetricsHost != "" {
+		u, err := url.Parse(c.VMetricsHost)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("invalid vmetrics_host %q", c.VMetricsHost)
+		}
+		u.Path = strings.TrimRight(u.Path, "/")
+		c.VMetricsHost = u.String()
+	}
+	if c.VMetricsPushIntervalSeconds <= 0 {
+		return fmt.Errorf("vmetrics_push_interval_seconds must be positive, got %d", c.VMetricsPushIntervalSeconds)
+	}
+	if c.VMetricsPushIntervalSeconds > maxVMetricsPushIntervalSeconds {
+		return fmt.Errorf("vmetrics_push_interval_seconds exceeds maximum %d, got %d", maxVMetricsPushIntervalSeconds, c.VMetricsPushIntervalSeconds)
+	}
+
 	return nil
 }
 
 // RegenInterval returns the image regeneration period as a time.Duration.
 func (c *Config) RegenInterval() time.Duration {
 	return time.Duration(c.RegenIntervalSeconds) * time.Second
+}
+
+// VMetricsPushInterval returns the VictoriaMetrics push period as a time.Duration.
+func (c *Config) VMetricsPushInterval() time.Duration {
+	return time.Duration(c.VMetricsPushIntervalSeconds) * time.Second
 }
 
 // ContentsDir returns the directory that stores per-day HTML notes.

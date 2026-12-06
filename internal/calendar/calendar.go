@@ -23,6 +23,7 @@ import (
 	"google.golang.org/api/option"
 
 	"github.com/neoautomata/brd/internal/atomicfile"
+	"github.com/neoautomata/brd/internal/metrics"
 )
 
 const (
@@ -87,6 +88,7 @@ type Options struct {
 	ClientSecretFile string
 	Now              func() time.Time
 	Fetcher          EventFetcher
+	Metrics          *metrics.Registry
 }
 
 // Service manages Google Calendar OAuth state and renders daily event HTML.
@@ -98,6 +100,7 @@ type Service struct {
 	clientSecretFile string
 	nowFn            func() time.Time
 	refreshInterval  time.Duration
+	metrics          *metrics.Registry
 
 	mu            sync.RWMutex
 	config        *oauth2.Config
@@ -138,6 +141,7 @@ func NewService(ctx context.Context, opts Options) (*Service, error) {
 		nowFn:            nowFn,
 		refreshInterval:  defaultRefreshInterval,
 		fetcher:          opts.Fetcher,
+		metrics:          opts.Metrics,
 		pendingStates:    make(map[string]pendingOAuthState),
 	}
 
@@ -329,6 +333,7 @@ func (s *Service) setupServiceLocked(ctx context.Context, providedTok *oauth2.To
 	s.tokSrc = tokSrc
 	s.accessTok = liveTok.AccessToken
 	s.tokenExpiry = liveTok.Expiry
+	s.metrics.SetCalendarTokenExpiry(liveTok.Expiry)
 	s.srvErr = nil
 	s.refreshCancel = refreshCancel
 	s.refreshDone = done
@@ -348,6 +353,7 @@ func (s *Service) recordSetupError(err error) {
 	s.tokSrc = nil
 	s.accessTok = ""
 	s.tokenExpiry = time.Time{}
+	s.metrics.SetCalendarTokenExpiry(time.Time{})
 	s.srvErr = err
 	s.mu.Unlock()
 }
@@ -405,6 +411,7 @@ func (s *Service) refreshTokenLoop(ctx context.Context, tokSrc oauth2.TokenSourc
 				return
 			}
 			s.tokenExpiry = tok.Expiry
+			s.metrics.SetCalendarTokenExpiry(tok.Expiry)
 			if changed {
 				s.accessTok = tok.AccessToken
 				log.Print("Saved refreshed OAuth token")
@@ -468,6 +475,7 @@ func (s *Service) Events(ctx context.Context, t time.Time) ([]*gcal.Event, error
 	failCount := 0
 	for _, res := range results {
 		if res.err != nil {
+			s.metrics.RecordCalendarFetchError()
 			log.Printf("Calendar fetch failed for %s: %v", res.cal, res.err)
 			failCount++
 			if firstErr == nil {

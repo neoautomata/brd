@@ -18,7 +18,7 @@
 namespace brd_power {
 
 constexpr uint32_t RTC_STATE_MAGIC = 0x42524450;
-constexpr uint16_t RTC_STATE_VERSION = 1U;
+constexpr uint16_t RTC_STATE_VERSION = 2U;
 constexpr uint32_t RTC_SYNC_INTERVAL_SEC = 21600U;
 
 // Define bit masks for the 74HCT4094D shift register.
@@ -85,6 +85,9 @@ struct RtcPersistentState {
   uint8_t pad0_{0};
   uint8_t pad1_{0};
   uint32_t boot_count{0};
+  uint32_t wifi_timeout_count{0};
+  uint32_t awake_failsafe_count{0};
+  uint32_t rtc_arm_fail_count{0};
   uint32_t prev_trace_epoch{0};
   uint32_t last_rtc_sync_epoch{0};
   uint32_t prev_batt_mv{0};
@@ -140,6 +143,9 @@ static_assert(
         sizeof(RtcPersistentState::magic) + sizeof(RtcPersistentState::version) +
             sizeof(RtcPersistentState::pad0_) + sizeof(RtcPersistentState::pad1_) +
             sizeof(RtcPersistentState::boot_count) +
+            sizeof(RtcPersistentState::wifi_timeout_count) +
+            sizeof(RtcPersistentState::awake_failsafe_count) +
+            sizeof(RtcPersistentState::rtc_arm_fail_count) +
             sizeof(RtcPersistentState::prev_trace_epoch) +
             sizeof(RtcPersistentState::last_rtc_sync_epoch) +
             sizeof(RtcPersistentState::prev_batt_mv) + sizeof(RtcPersistentState::prev_slept) +
@@ -252,9 +258,41 @@ inline const char *classify_rtc_sync_status(bool sync_requested, bool ntp_synced
 
 inline int classify_rtc_sync_metric(bool sync_requested, bool ntp_synced, bool rtc_saved) {
   if (ntp_synced) {
-    return rtc_saved ? 1 : -1;
+    return rtc_saved ? 1 : -2;
   }
   if (sync_requested) {
+    return -1;
+  }
+  return 0;
+}
+
+inline int classify_wake_reason_code(const char *reason) {
+  if (reason == nullptr) {
+    return 0;
+  }
+  if (std::strcmp(reason, "Ext_RTC") == 0) {
+    return 1;
+  }
+  if (std::strcmp(reason, "Int_RTC") == 0) {
+    return 2;
+  }
+  if (std::strcmp(reason, "Ext_BTN") == 0) {
+    return 3;
+  }
+  if (std::strcmp(reason, "Power_On") == 0) {
+    return 4;
+  }
+  return 0;
+}
+
+inline int classify_image_status_code(const char *status) {
+  if (status == nullptr) {
+    return 0;
+  }
+  if (std::strcmp(status, "new") == 0) {
+    return 1;
+  }
+  if (std::strcmp(status, "failed") == 0) {
     return -1;
   }
   return 0;
@@ -288,6 +326,15 @@ struct TraceTelemetry {
   const char *rtc_sync{"skipped"};
   int rtc_sync_code{0};
   int64_t rtc_sync_age_sec{-1};
+  bool usb_power_active{false};
+  uint32_t next_sleep_secs{0};
+  int wifi_rssi_dbm{0};
+  float wifi_connect_secs{0.0f};
+  float image_fetch_secs{0.0f};
+  float epd_refresh_secs{0.0f};
+  uint32_t wifi_timeout_count{0};
+  uint32_t awake_failsafe_count{0};
+  uint32_t rtc_arm_fail_count{0};
 };
 
 // Check whether a string contains a signed base-10 integer.
@@ -407,26 +454,44 @@ inline int format_vmetrics_prometheus(char *buf, size_t len, const TraceTelemetr
   escape_prom_label(t.job_name != nullptr ? t.job_name : "brd", job, sizeof(job));
 
   const float awake_s = std::isfinite(t.awake_s) ? t.awake_s : 0.0f;
+  const float wifi_connect_s = std::isfinite(t.wifi_connect_secs) && t.wifi_connect_secs >= 0.0f
+                                   ? t.wifi_connect_secs
+                                   : 0.0f;
+  const float image_fetch_s =
+      std::isfinite(t.image_fetch_secs) && t.image_fetch_secs >= 0.0f ? t.image_fetch_secs : 0.0f;
+  const float epd_refresh_s =
+      std::isfinite(t.epd_refresh_secs) && t.epd_refresh_secs >= 0.0f ? t.epd_refresh_secs : 0.0f;
+  const int img_status_code = classify_image_status_code(t.image_status);
+  const int wake_code = classify_wake_reason_code(t.wake_reason);
 
-  char batt_lines[256];
-  int batt_len = 0;
-  batt_lines[0] = '\0';
+  char opt_lines[384];
+  int opt_len = 0;
+  opt_lines[0] = '\0';
   if (std::isfinite(t.batt_v)) {
-    const int n = snprintf(batt_lines + batt_len, sizeof(batt_lines) - static_cast<size_t>(batt_len),
+    const int n = snprintf(opt_lines + opt_len, sizeof(opt_lines) - static_cast<size_t>(opt_len),
                            "battery_voltage{job=\"%s\"} %.2f\n", job, t.batt_v);
-    if (n > 0 && static_cast<size_t>(batt_len + n) < sizeof(batt_lines)) {
-      batt_len += n;
+    if (n > 0 && static_cast<size_t>(opt_len + n) < sizeof(opt_lines)) {
+      opt_len += n;
     } else {
-      batt_lines[batt_len] = '\0';
+      opt_lines[opt_len] = '\0';
     }
   }
   if (std::isfinite(t.batt_pct)) {
-    const int n = snprintf(batt_lines + batt_len, sizeof(batt_lines) - static_cast<size_t>(batt_len),
+    const int n = snprintf(opt_lines + opt_len, sizeof(opt_lines) - static_cast<size_t>(opt_len),
                            "battery_percent{job=\"%s\"} %.0f\n", job, t.batt_pct);
-    if (n > 0 && static_cast<size_t>(batt_len + n) < sizeof(batt_lines)) {
-      batt_len += n;
+    if (n > 0 && static_cast<size_t>(opt_len + n) < sizeof(opt_lines)) {
+      opt_len += n;
     } else {
-      batt_lines[batt_len] = '\0';
+      opt_lines[opt_len] = '\0';
+    }
+  }
+  if (t.wifi_rssi_dbm < 0 && t.wifi_rssi_dbm >= -127) {
+    const int n = snprintf(opt_lines + opt_len, sizeof(opt_lines) - static_cast<size_t>(opt_len),
+                           "wifi_rssi_dbm{job=\"%s\"} %d\n", job, t.wifi_rssi_dbm);
+    if (n > 0 && static_cast<size_t>(opt_len + n) < sizeof(opt_lines)) {
+      opt_len += n;
+    } else {
+      opt_lines[opt_len] = '\0';
     }
   }
 
@@ -438,15 +503,35 @@ inline int format_vmetrics_prometheus(char *buf, size_t len, const TraceTelemetr
                   "gt911_slept{job=\"%s\"} %d\n"
                   "boot_count{job=\"%s\"} %" PRIu32 "\n"
                   "rtc_synced{job=\"%s\"} %d\n"
-                  "rtc_sync_age_secs{job=\"%s\"} %" PRId64 "\n",
-                  batt_lines,
+                  "rtc_sync_age_secs{job=\"%s\"} %" PRId64 "\n"
+                  "image_status{job=\"%s\"} %d\n"
+                  "usb_power_active{job=\"%s\"} %d\n"
+                  "wake_reason_code{job=\"%s\"} %d\n"
+                  "next_sleep_secs{job=\"%s\"} %" PRIu32 "\n"
+                  "wifi_connect_secs{job=\"%s\"} %.1f\n"
+                  "image_fetch_secs{job=\"%s\"} %.2f\n"
+                  "epd_refresh_secs{job=\"%s\"} %.2f\n"
+                  "wifi_timeout_count{job=\"%s\"} %" PRIu32 "\n"
+                  "awake_failsafe_count{job=\"%s\"} %" PRIu32 "\n"
+                  "rtc_arm_fail_count{job=\"%s\"} %" PRIu32 "\n",
+                  opt_lines,
                   job, awake_s,
                   job, t.since_num,
                   job, t.prev_slept ? 1 : 0,
                   job, gt911_slept_val,
                   job, t.boot_count,
                   job, t.rtc_sync_code,
-                  job, t.rtc_sync_age_sec);
+                  job, t.rtc_sync_age_sec,
+                  job, img_status_code,
+                  job, t.usb_power_active ? 1 : 0,
+                  job, wake_code,
+                  job, t.next_sleep_secs,
+                  job, wifi_connect_s,
+                  job, image_fetch_s,
+                  job, epd_refresh_s,
+                  job, t.wifi_timeout_count,
+                  job, t.awake_failsafe_count,
+                  job, t.rtc_arm_fail_count);
 }
 
 }  // namespace brd_power
@@ -637,6 +722,18 @@ inline int sleep_gt911_and_hold_int_low(brd_rtc::I2cPort &i2c, int preferred_add
   gpio_hold_en(GPIO_NUM_47);
 
   return ack_addr;
+}
+
+inline int read_wifi_rssi_dbm() {
+#if __has_include(<WiFi.h>)
+  if (WiFi.isConnected()) {
+    const int rssi = static_cast<int>(WiFi.RSSI());
+    if (rssi < 0 && rssi >= -127) {
+      return rssi;
+    }
+  }
+#endif
+  return 0;
 }
 
 inline void prepare_esp32s3_deep_sleep_peripherals() {

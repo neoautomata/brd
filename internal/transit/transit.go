@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/neoautomata/brd/internal/metrics"
 )
 
 const (
@@ -117,6 +119,7 @@ type Service struct {
 	httpClient    *http.Client
 	filter        FilterOptions
 	nowFn         func() time.Time
+	metrics       *metrics.Registry
 
 	cachedResponse *StationboardResponse
 	cachedAt       time.Time
@@ -201,11 +204,15 @@ func (s *Service) Fetch(ctx context.Context) (*StationboardResponse, error) {
 		s.mu.Lock()
 		s.lastErrAt = errNow
 		s.lastErr = err
+		reg := s.metrics
 		s.mu.Unlock()
+		reg.RecordTransitFetchError()
 		if stale != nil && errNow.Sub(staleAt) <= s.maxStaleAge {
+			reg.SetTransitStaleCache(true)
 			log.Printf("Transit fetch failed. Using stale cache: %v", err)
 			return stale, nil
 		}
+		reg.SetTransitStaleCache(false)
 		return nil, err
 	}
 
@@ -214,9 +221,21 @@ func (s *Service) Fetch(ctx context.Context) (*StationboardResponse, error) {
 	s.cachedAt = s.nowFn()
 	s.lastErrAt = time.Time{}
 	s.lastErr = nil
+	reg := s.metrics
 	s.mu.Unlock()
+	reg.SetTransitStaleCache(false)
 
 	return fresh, nil
+}
+
+// SetMetrics attaches an optional metrics registry to record transit errors and stale cache state.
+func (s *Service) SetMetrics(reg *metrics.Registry) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.metrics = reg
+	s.mu.Unlock()
 }
 
 func (s *Service) cachedOutcomeLocked(now time.Time) (*StationboardResponse, error, bool) {

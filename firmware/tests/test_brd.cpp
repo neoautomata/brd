@@ -1292,8 +1292,8 @@ static void test_power_state_and_usb() {
       {false, false, true, "skipped", 0},
       {true, false, false, "timeout", -1},
       {true, false, true, "timeout", -1},
-      {false, true, false, "save_err", -1},
-      {true, true, false, "save_err", -1},
+      {false, true, false, "save_err", -2},
+      {true, true, false, "save_err", -2},
       {false, true, true, "synced", 1},
       {true, true, true, "synced", 1},
   };
@@ -1311,6 +1311,20 @@ static void test_power_state_and_usb() {
   assert(brd_power::compute_rtc_sync_age(1795500900U, 1795500000U) == 900);
   // Large 32-bit epoch difference stays positive in int64_t.
   assert(brd_power::compute_rtc_sync_age(4000000000U, 1000000000U) == 3000000000LL);
+
+  assert(brd_power::classify_wake_reason_code("Ext_RTC") == 1);
+  assert(brd_power::classify_wake_reason_code("Int_RTC") == 2);
+  assert(brd_power::classify_wake_reason_code("Ext_BTN") == 3);
+  assert(brd_power::classify_wake_reason_code("Power_On") == 4);
+  assert(brd_power::classify_wake_reason_code("Other") == 0);
+  assert(brd_power::classify_wake_reason_code("unknown") == 0);
+  assert(brd_power::classify_wake_reason_code(nullptr) == 0);
+
+  assert(brd_power::classify_image_status_code("new") == 1);
+  assert(brd_power::classify_image_status_code("cached") == 0);
+  assert(brd_power::classify_image_status_code("failed") == -1);
+  assert(brd_power::classify_image_status_code("other") == 0);
+  assert(brd_power::classify_image_status_code(nullptr) == 0);
 
   printf("  -> Passed power state and USB checks.\n");
 }
@@ -1340,6 +1354,15 @@ static void test_power_telemetry() {
   telem.rtc_sync = "synced";
   telem.rtc_sync_code = 1;
   telem.rtc_sync_age_sec = 0;
+  telem.usb_power_active = false;
+  telem.next_sleep_secs = 900;
+  telem.wifi_rssi_dbm = -64;
+  telem.wifi_connect_secs = 1.3f;
+  telem.image_fetch_secs = 0.45f;
+  telem.epd_refresh_secs = 0.85f;
+  telem.wifi_timeout_count = 2;
+  telem.awake_failsafe_count = 1;
+  telem.rtc_arm_fail_count = 3;
 
   char vlogs_msg[384];
   int vlen = brd_power::format_vlogs_message(vlogs_msg, sizeof(vlogs_msg), telem);
@@ -1348,16 +1371,27 @@ static void test_power_telemetry() {
   assert(std::strstr(vlogs_msg, "next_in=900s since=900s") != nullptr);
   assert(std::strstr(vlogs_msg, "prev_gt911=0x5D boots=15 rtc_sync=synced rtc_sync_age=0s") != nullptr);
 
-  char vmetrics_prom[448];
+  char vmetrics_prom[1536];
   int plen = brd_power::format_vmetrics_prometheus(vmetrics_prom, sizeof(vmetrics_prom), telem);
   assert(plen > 0 && static_cast<size_t>(plen) < sizeof(vmetrics_prom));
   assert(vmetrics_prom[plen - 1] == '\n');
   assert(std::strstr(vmetrics_prom, "battery_voltage{job=\"brd\"} 4.12\n") != nullptr);
   assert(std::strstr(vmetrics_prom, "battery_percent{job=\"brd\"} 92\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "wifi_rssi_dbm{job=\"brd\"} -64\n") != nullptr);
   assert(std::strstr(vmetrics_prom, "gt911_slept{job=\"brd\"} 1\n") != nullptr);
   assert(std::strstr(vmetrics_prom, "boot_count{job=\"brd\"} 15\n") != nullptr);
   assert(std::strstr(vmetrics_prom, "rtc_synced{job=\"brd\"} 1\n") != nullptr);
   assert(std::strstr(vmetrics_prom, "rtc_sync_age_secs{job=\"brd\"} 0\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "image_status{job=\"brd\"} 1\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "usb_power_active{job=\"brd\"} 0\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "wake_reason_code{job=\"brd\"} 1\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "next_sleep_secs{job=\"brd\"} 900\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "wifi_connect_secs{job=\"brd\"} 1.3\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "image_fetch_secs{job=\"brd\"} 0.45\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "epd_refresh_secs{job=\"brd\"} 0.85\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "wifi_timeout_count{job=\"brd\"} 2\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "awake_failsafe_count{job=\"brd\"} 1\n") != nullptr);
+  assert(std::strstr(vmetrics_prom, "rtc_arm_fail_count{job=\"brd\"} 3\n") != nullptr);
 
   // Telemetry formatting when RTC sync exceeded the timeout and next_in/since are unknown (no "unknowns").
   telem.next_in_str = "unknown";
@@ -1393,14 +1427,14 @@ static void test_power_telemetry() {
   assert(vlen > 0 && static_cast<size_t>(vlen) < sizeof(vlogs_msg));
   assert(std::strstr(vlogs_msg, "next_in=-15s since=0s") != nullptr);
 
-  char vmetrics_prom_large[640];
+  char vmetrics_prom_large[1536];
   plen = brd_power::format_vmetrics_prometheus(vmetrics_prom_large, sizeof(vmetrics_prom_large), telem);
   assert(plen > 0 && static_cast<size_t>(plen) < sizeof(vmetrics_prom_large));
   assert(vmetrics_prom_large[plen - 1] == '\n');
   assert(std::strstr(vmetrics_prom_large, "rtc_synced{job=\"brd\"} -1\n") != nullptr);
   assert(std::strstr(vmetrics_prom_large, "rtc_sync_age_secs{job=\"brd\"} -1\n") != nullptr);
 
-  // Prometheus label escaping and NaN battery handling.
+  // Prometheus label escaping and NaN battery/timing/invalid RSSI handling.
   char escaped_label[32];
   brd_power::escape_prom_label("brd\"a\\b\nc\r", escaped_label, sizeof(escaped_label));
   assert(std::strcmp(escaped_label, "brd\\\"a\\\\b\\nc") == 0);
@@ -1410,6 +1444,10 @@ static void test_power_telemetry() {
   nan_telem.batt_v = std::numeric_limits<float>::quiet_NaN();
   nan_telem.batt_pct = std::numeric_limits<float>::quiet_NaN();
   nan_telem.awake_s = std::numeric_limits<float>::quiet_NaN();
+  nan_telem.wifi_rssi_dbm = 0;
+  nan_telem.wifi_connect_secs = std::numeric_limits<float>::quiet_NaN();
+  nan_telem.image_fetch_secs = -1.0f;
+  nan_telem.epd_refresh_secs = std::numeric_limits<float>::quiet_NaN();
   vlen = brd_power::format_vlogs_message(vlogs_msg, sizeof(vlogs_msg), nan_telem);
   assert(vlen > 0 && static_cast<size_t>(vlen) < sizeof(vlogs_msg));
   assert(std::strstr(vlogs_msg, "batt=unknown batt_pct=unknown awake=0.0s") != nullptr);
@@ -1418,22 +1456,28 @@ static void test_power_telemetry() {
   assert(vmetrics_prom_large[plen - 1] == '\n');
   assert(std::strstr(vmetrics_prom_large, "battery_voltage") == nullptr);
   assert(std::strstr(vmetrics_prom_large, "battery_percent") == nullptr);
+  assert(std::strstr(vmetrics_prom_large, "wifi_rssi_dbm") == nullptr);
   assert(std::strstr(vmetrics_prom_large, "nan") == nullptr);
   assert(std::strstr(vmetrics_prom_large, "wake_secs{job=\"kitchen-epaper-display-west-01\\\"x\"} 0.0\n") != nullptr);
+  assert(std::strstr(vmetrics_prom_large, "wifi_connect_secs{job=\"kitchen-epaper-display-west-01\\\"x\"} 0.0\n") != nullptr);
+  assert(std::strstr(vmetrics_prom_large, "image_fetch_secs{job=\"kitchen-epaper-display-west-01\\\"x\"} 0.00\n") != nullptr);
+  assert(std::strstr(vmetrics_prom_large, "epd_refresh_secs{job=\"kitchen-epaper-display-west-01\\\"x\"} 0.00\n") != nullptr);
 
-  // Prometheus batt_lines truncation resets NUL cleanly instead of emitting a partial metric.
+  // Prometheus opt_lines truncation resets NUL cleanly instead of emitting a partial metric.
   brd_power::TraceTelemetry long_job_telem = telem;
   const std::string long_job(95, 'j');
   long_job_telem.job_name = long_job.c_str();
-  long_job_telem.batt_v = 123456.78f;
-  long_job_telem.batt_pct = 1234567890.0f;
-  char vmetrics_prom_huge[2048];
+  long_job_telem.batt_v = 1e30f;
+  long_job_telem.batt_pct = 1e30f;
+  long_job_telem.wifi_rssi_dbm = -70;
+  char vmetrics_prom_huge[4096];
   plen = brd_power::format_vmetrics_prometheus(vmetrics_prom_huge, sizeof(vmetrics_prom_huge),
                                                long_job_telem);
   assert(plen > 0 && static_cast<size_t>(plen) < sizeof(vmetrics_prom_huge));
   assert(vmetrics_prom_huge[plen - 1] == '\n');
   assert(std::strstr(vmetrics_prom_huge, "battery_voltage{job=\"") != nullptr);
-  assert(std::strstr(vmetrics_prom_huge, "battery_percent") == nullptr);
+  assert(std::strstr(vmetrics_prom_huge, "battery_percent{job=\"") != nullptr);
+  assert(std::strstr(vmetrics_prom_huge, "wifi_rssi_dbm") == nullptr);
   const char *wake_pos = std::strstr(vmetrics_prom_huge, "wake_secs{job=\"");
   assert(wake_pos != nullptr);
   assert(wake_pos > vmetrics_prom_huge && wake_pos[-1] == '\n');

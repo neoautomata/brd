@@ -35,5 +35,7 @@
     ],
     "max_departures": 4
   },
-  "weather_widget_html": ""
+  "weather_widget_html": "",
+  "vmetrics_host": "",
+  "vmetrics_push_interval_seconds": 60
 }

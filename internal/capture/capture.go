@@ -20,6 +20,7 @@ import (
 	"github.com/neoautomata/brd/internal/atomicfile"
 	"github.com/neoautomata/brd/internal/config"
 	"github.com/neoautomata/brd/internal/imgconv"
+	"github.com/neoautomata/brd/internal/metrics"
 )
 
 const (
@@ -374,6 +375,7 @@ type Service struct {
 	settleDelay    time.Duration
 	captureTimeout time.Duration
 	nowFn          func() time.Time
+	metrics        *metrics.Registry
 
 	stateMu   sync.Mutex
 	closed    bool
@@ -429,6 +431,22 @@ func buildViewBaseURL(localAddr string) string {
 	return "http://" + net.JoinHostPort(host, port)
 }
 
+// SetMetrics attaches an optional metrics registry to record regeneration outcomes.
+func (s *Service) SetMetrics(reg *metrics.Registry) {
+	if s == nil {
+		return
+	}
+	s.stateMu.Lock()
+	s.metrics = reg
+	s.stateMu.Unlock()
+}
+
+func (s *Service) metricsRegistry() *metrics.Registry {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	return s.metrics
+}
+
 func (s *Service) isClosed() bool {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
@@ -462,7 +480,7 @@ func (s *Service) Close() error {
 }
 
 // Regenerate captures #screenshot_content for dateStr and writes a 4bpp image.
-func (s *Service) Regenerate(ctx context.Context, dateStr string) error {
+func (s *Service) Regenerate(ctx context.Context, dateStr string) (retErr error) {
 	if _, err := time.Parse("2006-01-02", dateStr); err != nil {
 		return fmt.Errorf("invalid date %q: %w", dateStr, err)
 	}
@@ -472,6 +490,20 @@ func (s *Service) Regenerate(ctx context.Context, dateStr string) error {
 	if s.isClosed() {
 		return ErrServiceClosed
 	}
+
+	start := s.nowFn()
+	defer func() {
+		now := s.nowFn()
+		localNow := now.In(s.cfg.Location)
+		slot := "other"
+		switch dateStr {
+		case localNow.Format("2006-01-02"):
+			slot = "today"
+		case localNow.AddDate(0, 0, 1).Format("2006-01-02"):
+			slot = "tomorrow"
+		}
+		s.metricsRegistry().RecordRegen(slot, now.Sub(start), retErr, now)
+	}()
 
 	select {
 	case s.sem <- struct{}{}:
@@ -570,6 +602,7 @@ func (s *Service) waitForWeatherWidget(ctx context.Context, session BrowserSessi
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			s.metricsRegistry().RecordWeatherTimeout()
 			log.Printf("Warning: wait for weather widget readiness exceeded the timeout: %v", err)
 		}
 		return nil

@@ -55,6 +55,7 @@ The server lives in `cmd/brd` and `internal/*` under module `github.com/neoautom
 | `internal/capture` | Headless Chromium (`chromedp`) screenshot capture, conversion, and retention |
 | `internal/imgconv` | Pure-Go 540x960 center-crop, ITU-R 601-2 grayscale, 90° CCW rotation, and 4bpp packing |
 | `internal/atomicfile` | Synced temporary-file and rename helper for atomic writes |
+| `internal/metrics` | In-memory Prometheus registry and optional VictoriaMetrics HTTP pusher |
 | `internal/web` | HTTP routers (`Handler` and `ReadOnlyHandler`), embedded templates, and CSRF protection |
 
 ### HTTP API
@@ -140,6 +141,8 @@ The loader resolves a relative `data_dir` path against the directory that contai
 | `calendars` | `[]` | Google Calendar IDs queried for daily events |
 | `transit` | `{}` | Public transit settings (`cache_duration_seconds`: `600`, `max_departures`: `4`) |
 | `weather_widget_html` | `""` | Optional raw HTML snippet rendered inside `#screenshot_content` |
+| `vmetrics_host` | `""` | Optional VictoriaMetrics base URL for periodic Prometheus metric pushes |
+| `vmetrics_push_interval_seconds` | `60` | Seconds between VictoriaMetrics pushes when `vmetrics_host` is set (1 to 86,400) |
 
 <details>
 <summary>Nested <code>transit</code> configuration keys</summary>
@@ -303,6 +306,11 @@ g++ -std=c++20 -O2 -Wall -Wextra -Werror -fsanitize=thread -pthread \
   firmware/tests/test_brd.cpp -o /tmp/test_brd_tsan && \
   /tmp/test_brd_tsan && rm -f /tmp/test_brd_tsan
 ```
+
+## Monitoring
+
+Both the ESPHome firmware and the Go server can push Prometheus metrics to VictoriaMetrics at `/api/v1/import/prometheus` when `vmetrics_host` is set.
+Import `grafana/brd-dashboard.json` in Grafana and select your VictoriaMetrics or Prometheus datasource to monitor device health, battery drain, wake timings, RTC sync state, and server capture errors.
 
 ## Troubleshooting
 

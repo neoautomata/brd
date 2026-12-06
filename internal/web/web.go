@@ -19,6 +19,7 @@ import (
 	"github.com/neoautomata/brd/internal/atomicfile"
 	"github.com/neoautomata/brd/internal/auth"
 	"github.com/neoautomata/brd/internal/config"
+	"github.com/neoautomata/brd/internal/metrics"
 	"github.com/neoautomata/brd/internal/sanitize"
 	"github.com/neoautomata/brd/internal/timeutil"
 	"github.com/neoautomata/brd/internal/transit"
@@ -78,6 +79,7 @@ type Dependencies struct {
 	Calendar    CalendarProvider
 	Transit     TransitProvider
 	Regenerator ImageRegenerator
+	Metrics     *metrics.Registry
 	Now         func() time.Time
 }
 
@@ -88,6 +90,7 @@ type Server struct {
 	cal         CalendarProvider
 	transit     TransitProvider
 	regenerator ImageRegenerator
+	metrics     *metrics.Registry
 	nowFn       func() time.Time
 
 	csrfMu     sync.Mutex
@@ -113,6 +116,7 @@ func NewServer(deps Dependencies) *Server {
 		cal:         deps.Calendar,
 		transit:     deps.Transit,
 		regenerator: deps.Regenerator,
+		metrics:     deps.Metrics,
 		nowFn:       nowFn,
 		csrfTokens:  make(map[string]csrfEntry),
 	}
@@ -129,14 +133,35 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /newtoken", s.authz.RequireAdmin(http.HandlerFunc(s.handleNewToken)))
 	mux.Handle("GET /savetoken", s.authz.RequireAdmin(http.HandlerFunc(s.handleSaveToken)))
 
-	return withSecurityHeaders(mux)
+	return s.withMetrics("tailnet", withSecurityHeaders(mux))
 }
 
 // ReadOnlyHandler returns an http.Handler that serves only display and asset routes.
 func (s *Server) ReadOnlyHandler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerReadOnlyRoutes(mux)
-	return withSecurityHeaders(mux)
+	return s.withMetrics("local", withSecurityHeaders(mux))
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (sr *statusRecorder) WriteHeader(code int) {
+	sr.status = code
+	sr.ResponseWriter.WriteHeader(code)
+}
+
+func (s *Server) withMetrics(listener string, next http.Handler) http.Handler {
+	if s.metrics == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		s.metrics.RecordHTTPRequest(listener, r.URL.Path, rec.status)
+	})
 }
 
 func (s *Server) registerReadOnlyRoutes(mux *http.ServeMux) {
