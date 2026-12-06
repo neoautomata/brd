@@ -995,6 +995,16 @@ func TestViewNativeWeatherPanel(t *testing.T) {
 				HumidityPct:    78,
 				PressureHPa:    1020,
 				PressureTrend:  weather.TrendUp,
+				HasHourly:      true,
+				TempPoints:     "28.0,42.0 246.0,6.0",
+				TempArea:       "28.0,42.0 28.0,42.0 246.0,6.0 246.0,42.0",
+				TempMaxLabel:   "18°",
+				TempMinLabel:   "7°",
+				ShowNowDot:     true,
+				TempNowX:       "137.0",
+				TempNowY:       "24.0",
+				PrecipNowX:     "137.0",
+				PrecipBars:     []weather.PrecipBar{{X: "40.0", Y: "24.0", Width: "6.5", Height: "18.0"}},
 			}},
 			Now: func() time.Time { return now },
 		})
@@ -1005,7 +1015,11 @@ func TestViewNativeWeatherPanel(t *testing.T) {
 		}
 		body := rr.Body.String()
 		for _, want := range []string{
+			`font-size: 56px;`,
 			`class="weather-panel"`,
+			`class="weather-charts"`,
+			`points="28.0,42.0 246.0,6.0"`,
+			`height="18.0"`,
 			`▲ 18°`,
 			`>12°<`,
 			`▼ 7°`,
@@ -1016,6 +1030,9 @@ func TestViewNativeWeatherPanel(t *testing.T) {
 			if !strings.Contains(body, want) {
 				t.Errorf("missing %q in rendered weather panel", want)
 			}
+		}
+		if strings.Contains(body, "ZgotmplZ") {
+			t.Errorf("template escaping produced ZgotmplZ")
 		}
 	})
 

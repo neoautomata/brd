@@ -59,8 +59,13 @@ func TestComputePressureTrend(t *testing.T) {
 
 func TestServiceForDateCachingAndStaleFallback(t *testing.T) {
 	const sampleJSON = `{
-		"current": {"temperature_2m": 11.6, "relative_humidity_2m": 78, "pressure_msl": 1020.4, "weather_code": 2},
-		"hourly": {"time": ["2026-06-15T07:00","2026-06-15T08:00","2026-06-15T09:00","2026-06-15T10:00","2026-06-15T11:00"], "pressure_msl": [1018.0, 1018.5, 1019.0, 1019.8, 1020.2]},
+		"current": {"time": "2026-06-15T11:15", "temperature_2m": 11.6, "relative_humidity_2m": 78, "pressure_msl": 1020.4, "weather_code": 2},
+		"hourly": {
+			"time": ["2026-06-15T07:00","2026-06-15T08:00","2026-06-15T09:00","2026-06-15T10:00","2026-06-15T11:00"],
+			"temperature_2m": [8.0, 10.0, 12.0, 15.0, 18.0],
+			"precipitation_probability": [0, 20, 50, 80, 0],
+			"pressure_msl": [1018.0, 1018.5, 1019.0, 1019.8, 1020.2]
+		},
 		"daily": {
 			"time": ["2026-06-15", "2026-06-16"],
 			"weather_code": [61, 0],
@@ -106,6 +111,12 @@ func TestServiceForDateCachingAndStaleFallback(t *testing.T) {
 	}
 	if today.Condition != CondRain || today.PrecipChance != 65 || today.HumidityPct != 78 || today.PressureHPa != 1020 || today.PressureTrend != TrendUp {
 		t.Errorf("unexpected conditions: %+v", today)
+	}
+	if !today.HasHourly || today.TempPoints == "" || today.TempMaxLabel != "18°" || today.TempMinLabel != "8°" {
+		t.Errorf("unexpected hourly temp chart: %+v", today)
+	}
+	if len(today.PrecipBars) != 3 {
+		t.Errorf("expected 3 non-zero precip bars, got %d", len(today.PrecipBars))
 	}
 
 	// Tomorrow's weather uses the same cache without another HTTP request.

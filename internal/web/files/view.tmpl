@@ -276,16 +276,33 @@
 			margin-left: 1px;
 		}
 
+		.weather-block {
+			width: 100%;
+			border-bottom: 2px solid #000000;
+			margin-bottom: 4px;
+			padding-bottom: 4px;
+			color: #000000;
+		}
 		.weather-panel {
 			width: 100%;
 			display: flex;
 			align-items: center;
 			justify-content: space-between;
 			gap: 12px;
-			padding: 4px 8px 6px;
-			border-bottom: 2px solid #000000;
-			margin-bottom: 4px;
-			color: #000000;
+			padding: 2px 8px 4px;
+		}
+		.weather-charts {
+			width: 100%;
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			padding: 2px 2px 0;
+		}
+		.weather-chart {
+			width: 252px;
+			height: 58px;
+			display: block;
 		}
 		.weather-icon {
 			width: 64px;
@@ -379,8 +396,9 @@
 							<div class="battery-cap"></div>
 						</div>
 						{{ end }}
-						<h1 style="text-align: center; margin: 0px; font-size: 64px;">{{ .dateHeader }}</h1>
+						<h1 style="text-align: center; margin: 0px; font-size: 56px;">{{ .dateHeader }}</h1>
 						{{ if .weather.Available }}
+						<div class="weather-block">
 						<div class="weather-panel" aria-label="Weather {{ .weather.ConditionLabel }}">
 							<svg class="weather-icon" viewBox="0 0 64 64" fill="none" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 								{{ if eq .weather.Condition "clear" }}
@@ -465,6 +483,39 @@
 								</div>
 								{{ end }}
 							</div>
+						</div>
+						{{ if .weather.HasHourly }}
+						<div class="weather-charts">
+							<svg class="weather-chart weather-chart-temp" viewBox="0 0 252 58" aria-label="Hourly temperature">
+								<line x1="28" y1="6" x2="246" y2="6" stroke="#d4d4d4" stroke-width="1"/>
+								<line x1="28" y1="42" x2="246" y2="42" stroke="#000000" stroke-width="1"/>
+								<polygon points="{{ .weather.TempArea }}" fill="#e0e0e0" stroke="none"/>
+								<polyline points="{{ .weather.TempPoints }}" fill="none" stroke="#000000" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+								{{ if .weather.ShowNowDot }}<circle cx="{{ .weather.TempNowX }}" cy="{{ .weather.TempNowY }}" r="3.5" fill="#000000" stroke="#ffffff" stroke-width="1.2"/>{{ end }}
+								<text x="25" y="12" text-anchor="end" font-size="11" font-weight="700" fill="#000000">{{ .weather.TempMaxLabel }}</text>
+								<text x="25" y="43" text-anchor="end" font-size="11" font-weight="700" fill="#000000">{{ .weather.TempMinLabel }}</text>
+								<text x="28" y="55" text-anchor="start" font-size="11" font-weight="700" fill="#000000">0</text>
+								<text x="82" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">6</text>
+								<text x="137" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">12</text>
+								<text x="191" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">18</text>
+								<text x="246" y="55" text-anchor="end" font-size="11" font-weight="700" fill="#000000">24</text>
+							</svg>
+							<svg class="weather-chart weather-chart-precip" viewBox="0 0 252 58" aria-label="Hourly precipitation chance">
+								<line x1="28" y1="6" x2="246" y2="6" stroke="#d4d4d4" stroke-width="1"/>
+								<line x1="28" y1="24" x2="246" y2="24" stroke="#bdbdbd" stroke-width="1" stroke-dasharray="3 3"/>
+								<line x1="28" y1="42" x2="246" y2="42" stroke="#000000" stroke-width="1"/>
+								{{ range .weather.PrecipBars }}<rect x="{{ .X }}" y="{{ .Y }}" width="{{ .Width }}" height="{{ .Height }}" fill="#000000"/>{{ end }}
+								{{ if .weather.ShowNowDot }}<line x1="{{ .weather.PrecipNowX }}" y1="6" x2="{{ .weather.PrecipNowX }}" y2="42" stroke="#555555" stroke-width="1.2" stroke-dasharray="2 2"/>{{ end }}
+								<text x="25" y="12" text-anchor="end" font-size="10" font-weight="700" fill="#000000">100%</text>
+								<text x="25" y="43" text-anchor="end" font-size="10" font-weight="700" fill="#000000">0%</text>
+								<text x="28" y="55" text-anchor="start" font-size="11" font-weight="700" fill="#000000">0</text>
+								<text x="82" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">6</text>
+								<text x="137" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">12</text>
+								<text x="191" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">18</text>
+								<text x="246" y="55" text-anchor="end" font-size="11" font-weight="700" fill="#000000">24</text>
+							</svg>
+						</div>
+						{{ end }}
 						</div>
 						{{ else }}
 						<div class="weather-widget">{{ .weatherWidgetHTML }}</div>
