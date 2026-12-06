@@ -148,3 +148,39 @@ func TestServiceForDateCachingAndStaleFallback(t *testing.T) {
 		t.Errorf("expected 2 HTTP fetches, got %d", hits.Load())
 	}
 }
+
+func TestRollingWindowLast6Next18Hours(t *testing.T) {
+	// Build 72 hourly entries: 2026-06-14 00:00 through 2026-06-16 23:00.
+	resp := &forecastResponse{}
+	resp.Daily.Time = []string{"2026-06-14", "2026-06-15", "2026-06-16"}
+	resp.Daily.WeatherCode = []int{0, 2, 61}
+	resp.Daily.Temperature2mMax = []float64{20, 22, 18}
+	resp.Daily.Temperature2mMin = []float64{10, 11, 9}
+	resp.Daily.PrecipitationProbabilityMax = []float64{0, 40, 70}
+	resp.Current.Time = "2026-06-15T13:15"
+	resp.Current.Temperature2m = 19.0
+	resp.Current.RelativeHumidity2m = 60
+	resp.Current.PressureMSL = 1015.0
+
+	base := time.Date(2026, 6, 14, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < 72; i++ {
+		ts := base.Add(time.Duration(i) * time.Hour)
+		resp.Hourly.Time = append(resp.Hourly.Time, ts.Format("2006-01-02T15:04"))
+		resp.Hourly.Temperature2m = append(resp.Hourly.Temperature2m, float64(10+i%12))
+		resp.Hourly.PrecipitationProbability = append(resp.Hourly.PrecipitationProbability, float64((i%5)*20))
+		resp.Hourly.PressureMSL = append(resp.Hourly.PressureMSL, 1015.0)
+	}
+
+	got := buildDayWeather(resp, "2026-06-15", "2026-06-15", 13)
+	if !got.HasHourly || !got.ShowNowDot {
+		t.Fatalf("expected hourly charts with now dot, got %+v", got)
+	}
+	wantLabels := [5]string{"7", "13", "19", "1", "7"}
+	if got.AxisLabels != wantLabels {
+		t.Errorf("AxisLabels = %v, want %v", got.AxisLabels, wantLabels)
+	}
+	// Now dot at index 6 of 24 intervals = 25% of plot width (28 + 0.25 * 218 = 82.5).
+	if got.TempNowX != "82.5" {
+		t.Errorf("TempNowX = %q, want 82.5", got.TempNowX)
+	}
+}

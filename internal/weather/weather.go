@@ -78,6 +78,7 @@ type DayWeather struct {
 	TempArea     string
 	TempMaxLabel string
 	TempMinLabel string
+	AxisLabels   [5]string
 	ShowNowDot   bool
 	TempNowX     string
 	TempNowY     string
@@ -326,13 +327,52 @@ func populateHourlyCharts(out *DayWeather, resp *forecastResponse, dateStr strin
 		return
 	}
 
-	prefix := dateStr + "T"
-	temps := make([]float64, 0, 24)
-	precips := make([]int, 0, 24)
-	for i, ts := range resp.Hourly.Time {
-		if strings.HasPrefix(ts, prefix) {
-			temps = append(temps, resp.Hourly.Temperature2m[i])
-			precips = append(precips, clampPercent(resp.Hourly.PrecipitationProbability[i]))
+	var (
+		temps   []float64
+		precips []int
+		nowIdx  = -1
+		labels  = [5]string{"0", "6", "12", "18", "24"}
+	)
+
+	// For today, show a 24-hour rolling window: last 6 hours through next 18 hours.
+	if out.IsToday && nowHour >= 0 && nowHour <= 23 {
+		targetTS := fmt.Sprintf("%sT%02d:00", dateStr, nowHour)
+		curIdx := -1
+		for i, ts := range resp.Hourly.Time {
+			if ts == targetTS {
+				curIdx = i
+				break
+			}
+		}
+		if curIdx >= 6 && curIdx+18 < len(resp.Hourly.Time) {
+			start := curIdx - 6
+			end := curIdx + 18
+			temps = make([]float64, 0, end-start+1)
+			precips = make([]int, 0, end-start+1)
+			for i := start; i <= end; i++ {
+				temps = append(temps, resp.Hourly.Temperature2m[i])
+				precips = append(precips, clampPercent(resp.Hourly.PrecipitationProbability[i]))
+			}
+			nowIdx = 6
+			for tIdx, offset := range []int{0, 6, 12, 18, 24} {
+				labels[tIdx] = hourLabelFromISO(resp.Hourly.Time[start+offset])
+			}
+		}
+	}
+
+	// Fallback (or tomorrow): show all hourly points for dateStr.
+	if len(temps) == 0 {
+		prefix := dateStr + "T"
+		temps = make([]float64, 0, 24)
+		precips = make([]int, 0, 24)
+		for i, ts := range resp.Hourly.Time {
+			if strings.HasPrefix(ts, prefix) {
+				temps = append(temps, resp.Hourly.Temperature2m[i])
+				precips = append(precips, clampPercent(resp.Hourly.PrecipitationProbability[i]))
+			}
+		}
+		if out.IsToday && nowHour >= 0 && nowHour < len(temps) {
+			nowIdx = nowHour
 		}
 	}
 	if len(temps) < 2 {
@@ -384,6 +424,7 @@ func populateHourlyCharts(out *DayWeather, resp *forecastResponse, dateStr strin
 	out.TempArea = fmt.Sprintf("%.1f,%.1f %s %.1f,%.1f", plotLeft, plotBottom, out.TempPoints, plotRight, plotBottom)
 	out.TempMaxLabel = fmt.Sprintf("%d°", int(math.Round(rawMax)))
 	out.TempMinLabel = fmt.Sprintf("%d°", int(math.Round(rawMin)))
+	out.AxisLabels = labels
 
 	slotW := plotWidth / float64(len(precips))
 	barW := slotW - 2.4
@@ -410,12 +451,21 @@ func populateHourlyCharts(out *DayWeather, resp *forecastResponse, dateStr strin
 	}
 	out.PrecipBars = bars
 
-	if out.IsToday && nowHour >= 0 && nowHour < len(temps) {
+	if nowIdx >= 0 && nowIdx < len(temps) {
 		out.ShowNowDot = true
-		out.TempNowX = fmt.Sprintf("%.1f", xs[nowHour])
-		out.TempNowY = fmt.Sprintf("%.1f", ys[nowHour])
-		out.PrecipNowX = fmt.Sprintf("%.1f", plotLeft+(float64(nowHour)+0.5)*slotW)
+		out.TempNowX = fmt.Sprintf("%.1f", xs[nowIdx])
+		out.TempNowY = fmt.Sprintf("%.1f", ys[nowIdx])
+		out.PrecipNowX = fmt.Sprintf("%.1f", plotLeft+(float64(nowIdx)+0.5)*slotW)
 	}
+}
+
+func hourLabelFromISO(ts string) string {
+	if len(ts) >= 13 {
+		if h, err := strconv.Atoi(ts[11:13]); err == nil {
+			return strconv.Itoa(h)
+		}
+	}
+	return ""
 }
 
 func clampPercent(v float64) int {

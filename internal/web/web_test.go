@@ -1000,6 +1000,7 @@ func TestViewNativeWeatherPanel(t *testing.T) {
 				TempArea:       "28.0,42.0 28.0,42.0 246.0,6.0 246.0,42.0",
 				TempMaxLabel:   "18°",
 				TempMinLabel:   "7°",
+				AxisLabels:     [5]string{"7", "13", "19", "1", "7"},
 				ShowNowDot:     true,
 				TempNowX:       "137.0",
 				TempNowY:       "24.0",
@@ -1030,6 +1031,9 @@ func TestViewNativeWeatherPanel(t *testing.T) {
 			if !strings.Contains(body, want) {
 				t.Errorf("missing %q in rendered weather panel", want)
 			}
+		}
+		if strings.Index(body, `▼ 7°`) >= strings.Index(body, `>12°<`) || strings.Index(body, `>12°<`) >= strings.Index(body, `▲ 18°`) {
+			t.Errorf("expected low temp left of current and high temp right of current")
 		}
 		if strings.Contains(body, "ZgotmplZ") {
 			t.Errorf("template escaping produced ZgotmplZ")

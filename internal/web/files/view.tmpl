@@ -311,11 +311,12 @@
 		}
 		.weather-temps {
 			display: flex;
-			flex-direction: column;
-			align-items: center;
+			flex-direction: row;
+			align-items: baseline;
 			justify-content: center;
 			line-height: 1;
-			gap: 2px;
+			gap: 8px;
+			white-space: nowrap;
 		}
 		.weather-temp-hi,
 		.weather-temp-lo {
@@ -449,12 +450,12 @@
 							</svg>
 							<div class="weather-temps">
 								{{ if .weather.IsToday }}
-								<span class="weather-temp-hi">▲ {{ .weather.HighTempC }}°</span>
+								<span class="weather-temp-lo">▼ {{ .weather.LowTempC }}°</span>
 								<span class="weather-temp-cur">{{ .weather.CurrentTempC }}°</span>
-								<span class="weather-temp-lo">▼ {{ .weather.LowTempC }}°</span>
+								<span class="weather-temp-hi">▲ {{ .weather.HighTempC }}°</span>
 								{{ else }}
-								<span class="weather-temp-cur">{{ .weather.HighTempC }}°</span>
 								<span class="weather-temp-lo">▼ {{ .weather.LowTempC }}°</span>
+								<span class="weather-temp-cur">{{ .weather.HighTempC }}°</span>
 								{{ end }}
 							</div>
 							<div class="weather-details">
@@ -494,11 +495,11 @@
 								{{ if .weather.ShowNowDot }}<circle cx="{{ .weather.TempNowX }}" cy="{{ .weather.TempNowY }}" r="3.5" fill="#000000" stroke="#ffffff" stroke-width="1.2"/>{{ end }}
 								<text x="25" y="12" text-anchor="end" font-size="11" font-weight="700" fill="#000000">{{ .weather.TempMaxLabel }}</text>
 								<text x="25" y="43" text-anchor="end" font-size="11" font-weight="700" fill="#000000">{{ .weather.TempMinLabel }}</text>
-								<text x="28" y="55" text-anchor="start" font-size="11" font-weight="700" fill="#000000">0</text>
-								<text x="82" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">6</text>
-								<text x="137" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">12</text>
-								<text x="191" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">18</text>
-								<text x="246" y="55" text-anchor="end" font-size="11" font-weight="700" fill="#000000">24</text>
+								<text x="28" y="55" text-anchor="start" font-size="11" font-weight="700" fill="#000000">{{ index .weather.AxisLabels 0 }}</text>
+								<text x="82" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">{{ index .weather.AxisLabels 1 }}</text>
+								<text x="137" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">{{ index .weather.AxisLabels 2 }}</text>
+								<text x="191" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">{{ index .weather.AxisLabels 3 }}</text>
+								<text x="246" y="55" text-anchor="end" font-size="11" font-weight="700" fill="#000000">{{ index .weather.AxisLabels 4 }}</text>
 							</svg>
 							<svg class="weather-chart weather-chart-precip" viewBox="0 0 252 58" aria-label="Hourly precipitation chance">
 								<line x1="28" y1="6" x2="246" y2="6" stroke="#d4d4d4" stroke-width="1"/>
@@ -508,11 +509,11 @@
 								{{ if .weather.ShowNowDot }}<line x1="{{ .weather.PrecipNowX }}" y1="6" x2="{{ .weather.PrecipNowX }}" y2="42" stroke="#555555" stroke-width="1.2" stroke-dasharray="2 2"/>{{ end }}
 								<text x="25" y="12" text-anchor="end" font-size="10" font-weight="700" fill="#000000">100%</text>
 								<text x="25" y="43" text-anchor="end" font-size="10" font-weight="700" fill="#000000">0%</text>
-								<text x="28" y="55" text-anchor="start" font-size="11" font-weight="700" fill="#000000">0</text>
-								<text x="82" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">6</text>
-								<text x="137" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">12</text>
-								<text x="191" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">18</text>
-								<text x="246" y="55" text-anchor="end" font-size="11" font-weight="700" fill="#000000">24</text>
+								<text x="28" y="55" text-anchor="start" font-size="11" font-weight="700" fill="#000000">{{ index .weather.AxisLabels 0 }}</text>
+								<text x="82" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">{{ index .weather.AxisLabels 1 }}</text>
+								<text x="137" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">{{ index .weather.AxisLabels 2 }}</text>
+								<text x="191" y="55" text-anchor="middle" font-size="11" font-weight="700" fill="#000000">{{ index .weather.AxisLabels 3 }}</text>
+								<text x="246" y="55" text-anchor="end" font-size="11" font-weight="700" fill="#000000">{{ index .weather.AxisLabels 4 }}</text>
 							</svg>
 						</div>
 						{{ end }}
