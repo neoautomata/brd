@@ -232,6 +232,50 @@
 			line-height: 1;
 		}
 
+		.battery-status {
+			position: absolute;
+			top: 6px;
+			right: 6px;
+			display: inline-flex;
+			align-items: center;
+			z-index: 20;
+		}
+		.battery-body {
+			position: relative;
+			width: 48px;
+			height: 24px;
+			border: 2px solid #000000;
+			border-radius: 4px;
+			background-color: #ffffff;
+			overflow: hidden;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.battery-fill {
+			position: absolute;
+			left: 0;
+			top: 0;
+			bottom: 0;
+			background-color: #bdbdbd;
+		}
+		.battery-label {
+			position: relative;
+			z-index: 1;
+			font-size: 16px;
+			font-weight: 700;
+			line-height: 1;
+			color: #000000;
+			letter-spacing: -0.5px;
+		}
+		.battery-cap {
+			width: 3px;
+			height: 10px;
+			background-color: #000000;
+			border-radius: 0 2px 2px 0;
+			margin-left: 1px;
+		}
+
 		@media (prefers-reduced-motion: reduce) {
 			*, *::before, *::after {
 				transition-duration: 0.01ms !important;
@@ -262,6 +306,15 @@
 				<div class="canvas-frame">
 					<!-- screen is y=960 x=540 or 103.7 mm × 58.3 mm -->
 					<div id="screenshot_content" class="ck-content" style="position: relative; background-color: #fff; color: #000; font-family: sans-serif; font-size: 48px; line-height: normal; min-height: 960px; height: 960px; max-height: 960px; min-width: 540px; width: 540px; max-width: 540px; margin: 0 auto; padding: 10px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;">
+						{{ if .batteryShow }}
+						<div class="battery-status" aria-label="Battery {{ .batteryLabel }}">
+							<div class="battery-body">
+								{{ if .batteryKnown }}<div class="battery-fill" style="width: {{ .batteryPercent }}%;"></div>{{ end }}
+								<span class="battery-label">{{ .batteryLabel }}</span>
+							</div>
+							<div class="battery-cap"></div>
+						</div>
+						{{ end }}
 						<h1 style="text-align: center; margin: 0px; font-size: 64px;">{{ .dateHeader }}</h1>
 						<div class="weather-widget">{{ .weatherWidgetHTML }}</div>
 						<div style="flex: 1 1 auto; width: 100%; display: flex; flex-direction: column; align-items: center; overflow: hidden; margin-bottom: 10px;">

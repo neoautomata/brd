@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -72,6 +73,11 @@ type ImageRegenerator interface {
 	Regenerate(ctx context.Context, dateStr string) error
 }
 
+// BatteryProvider supplies the latest non-stale battery percentage from VictoriaMetrics.
+type BatteryProvider interface {
+	LatestBattery(ctx context.Context) metrics.BatteryReading
+}
+
 // Dependencies groups all collaborators injected into Server.
 type Dependencies struct {
 	Config      *config.Config
@@ -79,6 +85,7 @@ type Dependencies struct {
 	Calendar    CalendarProvider
 	Transit     TransitProvider
 	Regenerator ImageRegenerator
+	Battery     BatteryProvider
 	Metrics     *metrics.Registry
 	Now         func() time.Time
 }
@@ -90,6 +97,7 @@ type Server struct {
 	cal         CalendarProvider
 	transit     TransitProvider
 	regenerator ImageRegenerator
+	battery     BatteryProvider
 	metrics     *metrics.Registry
 	nowFn       func() time.Time
 
@@ -116,6 +124,7 @@ func NewServer(deps Dependencies) *Server {
 		cal:         deps.Calendar,
 		transit:     deps.Transit,
 		regenerator: deps.Regenerator,
+		battery:     deps.Battery,
 		metrics:     deps.Metrics,
 		nowFn:       nowFn,
 		csrfTokens:  make(map[string]csrfEntry),
@@ -244,6 +253,19 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 		transitLines = s.transit.NextDepartures(r.Context(), now, s.cfg.Location)
 	}
 
+	batteryShow := s.battery != nil
+	batteryKnown := false
+	batteryPercent := 0
+	batteryLabel := "?"
+	if batteryShow {
+		reading := s.battery.LatestBattery(r.Context())
+		if reading.Known {
+			batteryKnown = true
+			batteryPercent = reading.Percent
+			batteryLabel = strconv.Itoa(reading.Percent)
+		}
+	}
+
 	todayMidnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, s.cfg.Location)
 	targetMidnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, s.cfg.Location)
 	maxDate := todayMidnight.AddDate(0, 0, maxUpdateHorizonDays)
@@ -255,6 +277,10 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 
 	data := map[string]any{
 		"dateHeader":         t.Format("Mon, Jan _2"),
+		"batteryShow":        batteryShow,
+		"batteryKnown":       batteryKnown,
+		"batteryPercent":     batteryPercent,
+		"batteryLabel":       batteryLabel,
 		"showPrev":           showPrev,
 		"showNext":           showNext,
 		"prevURL":            "/?date=" + prevDate,

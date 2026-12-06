@@ -14,6 +14,7 @@ import (
 
 	"github.com/neoautomata/brd/internal/auth"
 	"github.com/neoautomata/brd/internal/config"
+	"github.com/neoautomata/brd/internal/metrics"
 	"github.com/neoautomata/brd/internal/transit"
 )
 
@@ -885,4 +886,83 @@ func TestCSRFTokenMapBoundedAndExpiry(t *testing.T) {
 	if gotLen > maxCSRFTokens {
 		t.Errorf("csrfTokens size = %d, want <= %d", gotLen, maxCSRFTokens)
 	}
+}
+
+type stubBattery struct {
+	reading metrics.BatteryReading
+}
+
+func (s stubBattery) LatestBattery(_ context.Context) metrics.BatteryReading {
+	return s.reading
+}
+
+func TestViewBatteryStatusDisplay(t *testing.T) {
+	now := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
+
+	t.Run("hidden when vmetrics not configured", func(t *testing.T) {
+		cfg := &config.Config{DataDir: t.TempDir()}
+		srv := NewServer(Dependencies{
+			Config: cfg,
+			Now:    func() time.Time { return now },
+		})
+		rr := httptest.NewRecorder()
+		srv.ReadOnlyHandler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rr.Code)
+		}
+		if strings.Contains(rr.Body.String(), `class="battery-status"`) {
+			t.Errorf("expected battery status to be hidden when Battery is nil")
+		}
+	})
+
+	t.Run("shows percent and fill bar when fresh", func(t *testing.T) {
+		cfg := &config.Config{DataDir: t.TempDir()}
+		srv := NewServer(Dependencies{
+			Config:  cfg,
+			Battery: stubBattery{reading: metrics.BatteryReading{Percent: 84, Known: true}},
+			Now:     func() time.Time { return now },
+		})
+		rr := httptest.NewRecorder()
+		srv.ReadOnlyHandler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rr.Code)
+		}
+		body := rr.Body.String()
+		if !strings.Contains(body, `class="battery-status"`) {
+			t.Fatal("missing battery-status element")
+		}
+		if !strings.Contains(body, `<span class="battery-label">84</span>`) {
+			t.Errorf("missing battery percent label in body")
+		}
+		if !strings.Contains(body, `style="width: 84%;"`) {
+			t.Errorf("missing battery fill width in body")
+		}
+		if strings.Contains(body, "ZgotmplZ") {
+			t.Errorf("template escaping produced ZgotmplZ")
+		}
+	})
+
+	t.Run("shows question mark when stale or unknown", func(t *testing.T) {
+		cfg := &config.Config{DataDir: t.TempDir()}
+		srv := NewServer(Dependencies{
+			Config:  cfg,
+			Battery: stubBattery{reading: metrics.BatteryReading{Known: false}},
+			Now:     func() time.Time { return now },
+		})
+		rr := httptest.NewRecorder()
+		srv.ReadOnlyHandler().ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rr.Code)
+		}
+		body := rr.Body.String()
+		if !strings.Contains(body, `class="battery-status"`) {
+			t.Fatal("missing battery-status element")
+		}
+		if !strings.Contains(body, `<span class="battery-label">?</span>`) {
+			t.Errorf("missing stale question mark label in body")
+		}
+		if strings.Contains(body, `class="battery-fill"`) {
+			t.Errorf("expected no battery-fill element when reading is stale/unknown")
+		}
+	})
 }

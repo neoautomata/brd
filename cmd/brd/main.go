@@ -67,10 +67,15 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 
 	metricsReg := metrics.NewRegistry(cfg.TailnetHostname)
 	var metricsPusher *metrics.Pusher
+	var batteryClient *metrics.BatteryClient
 	if cfg.VMetricsHost != "" {
 		metricsPusher, err = metrics.NewPusher(cfg.VMetricsHost, cfg.VMetricsPushInterval(), metricsReg, nil)
 		if err != nil {
 			return fmt.Errorf("create metrics pusher: %w", err)
+		}
+		batteryClient, err = metrics.NewBatteryClient(cfg.VMetricsHost, cfg.TailnetHostname, nil, nil)
+		if err != nil {
+			return fmt.Errorf("create battery client: %w", err)
 		}
 	}
 
@@ -151,12 +156,17 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 		TrustedProxyTags: cfg.TrustedProxyTags,
 	}
 	authorizer := auth.NewAuthorizer(cfg.AdminUsers, cfg.EditorUsers, tsResolver)
+	var batteryProvider web.BatteryProvider
+	if batteryClient != nil {
+		batteryProvider = batteryClient
+	}
 	webSrv := web.NewServer(web.Dependencies{
 		Config:      cfg,
 		Authorizer:  authorizer,
 		Calendar:    calSvc,
 		Transit:     transitSvc,
 		Regenerator: captureSvc,
+		Battery:     batteryProvider,
 		Metrics:     metricsReg,
 	})
 
