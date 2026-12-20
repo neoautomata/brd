@@ -17,7 +17,7 @@ import (
 	"github.com/neoautomata/brd/internal/config"
 )
 
-func TestParseConfigPath(t *testing.T) {
+func TestParseFlags(t *testing.T) {
 	t.Parallel()
 
 	envWith := func(val string) func(string) string {
@@ -34,6 +34,7 @@ func TestParseConfigPath(t *testing.T) {
 		args           []string
 		getenv         func(string) string
 		wantPath       string
+		wantVersion    bool
 		wantErr        bool
 		wantErrIs      error
 		wantStderrPart string
@@ -61,6 +62,13 @@ func TestParseConfigPath(t *testing.T) {
 			args:     []string{"--config=/opt/brd.json"},
 			getenv:   envWith(""),
 			wantPath: "/opt/brd.json",
+		},
+		{
+			name:        "version flag sets showVersion",
+			args:        []string{"-version"},
+			getenv:      envWith(""),
+			wantPath:    "config.json",
+			wantVersion: true,
 		},
 		{
 			name:     "nil getenv falls back to default",
@@ -100,13 +108,13 @@ func TestParseConfigPath(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var stderr bytes.Buffer
-			got, err := parseConfigPath(tc.args, tc.getenv, &stderr)
+			got, err := parseFlags(tc.args, tc.getenv, &stderr)
 			if tc.wantErr {
 				if err == nil {
-					t.Fatalf("parseConfigPath(%v) returned nil error, want error", tc.args)
+					t.Fatalf("parseFlags(%v) returned nil error, want error", tc.args)
 				}
 				if tc.wantErrIs != nil && !errors.Is(err, tc.wantErrIs) {
-					t.Fatalf("parseConfigPath(%v) error = %v, want %v", tc.args, err, tc.wantErrIs)
+					t.Fatalf("parseFlags(%v) error = %v, want %v", tc.args, err, tc.wantErrIs)
 				}
 				if tc.wantStderrPart != "" && !strings.Contains(stderr.String(), tc.wantStderrPart) {
 					t.Fatalf("stderr = %q, want substring %q", stderr.String(), tc.wantStderrPart)
@@ -114,10 +122,13 @@ func TestParseConfigPath(t *testing.T) {
 				return
 			}
 			if err != nil {
-				t.Fatalf("parseConfigPath(%v) unexpected error: %v", tc.args, err)
+				t.Fatalf("parseFlags(%v) unexpected error: %v", tc.args, err)
 			}
-			if got != tc.wantPath {
-				t.Fatalf("parseConfigPath(%v) = %q, want %q", tc.args, got, tc.wantPath)
+			if got.configPath != tc.wantPath {
+				t.Fatalf("parseFlags(%v).configPath = %q, want %q", tc.args, got.configPath, tc.wantPath)
+			}
+			if got.showVersion != tc.wantVersion {
+				t.Fatalf("parseFlags(%v).showVersion = %v, want %v", tc.args, got.showVersion, tc.wantVersion)
 			}
 		})
 	}
@@ -126,17 +137,24 @@ func TestParseConfigPath(t *testing.T) {
 func TestRunEarlyErrors(t *testing.T) {
 	t.Parallel()
 
-	var stderr bytes.Buffer
-	if err := run([]string{"-h"}, func(string) string { return "" }, &stderr); !errors.Is(err, flag.ErrHelp) {
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"-version"}, func(string) string { return "" }, &stdout, &stderr); err != nil {
+		t.Fatalf("run(-version) unexpected error: %v", err)
+	}
+	if strings.TrimSpace(stdout.String()) == "" {
+		t.Fatal("run(-version) printed empty version")
+	}
+
+	if err := run([]string{"-h"}, func(string) string { return "" }, &stdout, &stderr); !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("run(-h) error = %v, want %v", err, flag.ErrHelp)
 	}
 
 	missingPath := filepath.Join(t.TempDir(), "does-not-exist.json")
-	if err := run([]string{"-config", missingPath}, func(string) string { return "" }, &stderr); err == nil {
+	if err := run([]string{"-config", missingPath}, func(string) string { return "" }, &stdout, &stderr); err == nil {
 		t.Fatal("run with missing config returned nil error, want error")
 	}
 
-	if err := run([]string{"unexpected"}, func(string) string { return "" }, &stderr); err == nil {
+	if err := run([]string{"unexpected"}, func(string) string { return "" }, &stdout, &stderr); err == nil {
 		t.Fatal("run with positional arg returned nil error, want error")
 	}
 }

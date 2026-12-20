@@ -1066,3 +1066,58 @@ func TestViewNativeWeatherPanel(t *testing.T) {
 		}
 	})
 }
+
+func TestVersionFooterRendering(t *testing.T) {
+	t.Run("displays version in view and edit footers outside screenshot canvas", func(t *testing.T) {
+		srv, _ := newTestServer(t, &stubRegen{})
+		srv.version = "2026.12.20_1326-a1b2c3d"
+		h := srv.Handler()
+
+		viewRR := httptest.NewRecorder()
+		h.ServeHTTP(viewRR, httptest.NewRequest(http.MethodGet, "/", nil))
+		if viewRR.Code != http.StatusOK {
+			t.Fatalf("GET / status = %d, want 200", viewRR.Code)
+		}
+		viewBody := viewRR.Body.String()
+		versionNeedle := "Version 2026.12.20_1326-a1b2c3d"
+		if !strings.Contains(viewBody, versionNeedle) {
+			t.Fatalf("GET / missing version footer %q", versionNeedle)
+		}
+		footerIdx := strings.Index(viewBody, `<footer class="status-footer">`)
+		versionIdx := strings.Index(viewBody, versionNeedle)
+		if footerIdx < 0 || versionIdx < footerIdx {
+			t.Fatalf("expected version inside status-footer (footerIdx=%d, versionIdx=%d)", footerIdx, versionIdx)
+		}
+
+		editReq := httptest.NewRequest(http.MethodGet, "/edit", nil)
+		editReq.Header.Set("X-Webauth-User", "editor@example.com")
+		editRR := httptest.NewRecorder()
+		h.ServeHTTP(editRR, editReq)
+		if editRR.Code != http.StatusOK {
+			t.Fatalf("GET /edit status = %d, want 200", editRR.Code)
+		}
+		if !strings.Contains(editRR.Body.String(), versionNeedle) {
+			t.Fatalf("GET /edit missing version footer %q", versionNeedle)
+		}
+	})
+
+	t.Run("omits version line when version is empty", func(t *testing.T) {
+		srv, _ := newTestServer(t, &stubRegen{})
+		srv.version = ""
+		h := srv.Handler()
+
+		viewRR := httptest.NewRecorder()
+		h.ServeHTTP(viewRR, httptest.NewRequest(http.MethodGet, "/", nil))
+		if strings.Contains(viewRR.Body.String(), `class="status-line version-line"`) {
+			t.Fatal("GET / rendered version line despite empty version")
+		}
+
+		editReq := httptest.NewRequest(http.MethodGet, "/edit", nil)
+		editReq.Header.Set("X-Webauth-User", "editor@example.com")
+		editRR := httptest.NewRecorder()
+		h.ServeHTTP(editRR, editReq)
+		if strings.Contains(editRR.Body.String(), `class="version-line"`) {
+			t.Fatal("GET /edit rendered version line despite empty version")
+		}
+	})
+}

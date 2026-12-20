@@ -233,9 +233,23 @@ main() {
         go test -race ./...
     fi
 
+    local build_time commit_hash version_label ldflags
+    build_time="$(date -u '+%Y.%m.%d_%H%M')"
+    commit_hash=""
+    if command -v git >/dev/null 2>&1; then
+        commit_hash="$(git rev-parse --short=7 HEAD 2>/dev/null || true)"
+    fi
+
+    version_label="$build_time"
+    ldflags="-X github.com/neoautomata/brd/internal/version.buildTime=${build_time}"
+    if [[ -n "$commit_hash" ]]; then
+        version_label="${build_time}-${commit_hash}"
+        ldflags="${ldflags} -X github.com/neoautomata/brd/internal/version.commit=${commit_hash}"
+    fi
+
     tmp_dir="$(mktemp -d)"
-    printf 'Building ./cmd/brd\n'
-    go build -o "${tmp_dir}/brd" ./cmd/brd
+    printf 'Building ./cmd/brd (%s)\n' "$version_label"
+    go build -ldflags "$ldflags" -o "${tmp_dir}/brd" ./cmd/brd
 
     mkdir -p -- "$prefix"
     install -m 0755 -- "${tmp_dir}/brd" "${prefix}/brd"

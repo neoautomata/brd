@@ -170,6 +170,11 @@
 			overflow-wrap: anywhere;
 		}
 
+		.version-line {
+			font-size: 0.8125rem;
+			opacity: 0.75;
+		}
+
 		.footer-link {
 			display: inline-flex;
 			align-items: center;
@@ -539,6 +544,7 @@
 		<footer class="status-footer">
 			<p class="status-line">Access token expires: {{ if .tokenExpiry }}{{ .tokenExpiry }}{{ else }}unknown{{ end }}</p>
 			<p class="status-line"><a href="/newtoken" class="footer-link">Full refresh</a> (last {{ .lastFullRefresh }}, elapsed {{ .fullRefreshElapsed }})</p>
+			{{ if .version }}<p class="status-line version-line">Version {{ .version }}</p>{{ end }}
 		</footer>
 	</div>
 </body>

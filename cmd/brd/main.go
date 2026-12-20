@@ -24,6 +24,7 @@ import (
 	"github.com/neoautomata/brd/internal/config"
 	"github.com/neoautomata/brd/internal/metrics"
 	"github.com/neoautomata/brd/internal/transit"
+	"github.com/neoautomata/brd/internal/version"
 	"github.com/neoautomata/brd/internal/weather"
 	"github.com/neoautomata/brd/internal/web"
 )
@@ -39,7 +40,7 @@ type regenRunner interface {
 }
 
 func main() {
-	if err := run(os.Args[1:], os.Getenv, os.Stderr); err != nil {
+	if err := run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return
 		}
@@ -48,16 +49,25 @@ func main() {
 	}
 }
 
-func run(args []string, getenv func(string) string, stderr io.Writer) error {
-	cfgPath, err := parseConfigPath(args, getenv, stderr)
+func run(args []string, getenv func(string) string, stdout, stderr io.Writer) error {
+	opts, err := parseFlags(args, getenv, stderr)
 	if err != nil {
 		return err
 	}
 
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		return fmt.Errorf("load config %q: %w", cfgPath, err)
+	appVersion := version.String()
+	if opts.showVersion {
+		if stdout != nil {
+			fmt.Fprintln(stdout, appVersion)
+		}
+		return nil
 	}
+
+	cfg, err := config.Load(opts.configPath)
+	if err != nil {
+		return fmt.Errorf("load config %q: %w", opts.configPath, err)
+	}
+	log.Printf("Starting brd %s.", appVersion)
 
 	if err := ensureDataDirs(cfg); err != nil {
 		return fmt.Errorf("create data directories: %w", err)
@@ -185,6 +195,7 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 		Battery:     batteryProvider,
 		Weather:     weatherProvider,
 		Metrics:     metricsReg,
+		Version:     appVersion,
 	})
 
 	// Mount only read-only routes on local_addr so local clients cannot access edit or admin routes.
@@ -266,19 +277,28 @@ func run(args []string, getenv func(string) string, stderr io.Writer) error {
 	}
 }
 
-func parseConfigPath(args []string, getenv func(string) string, stderr io.Writer) (string, error) {
+type cliOptions struct {
+	configPath  string
+	showVersion bool
+}
+
+func parseFlags(args []string, getenv func(string) string, stderr io.Writer) (cliOptions, error) {
 	fs := flag.NewFlagSet("brd", flag.ContinueOnError)
 	if stderr != nil {
 		fs.SetOutput(stderr)
 	}
 	cfgFlag := fs.String("config", "", "Path to JSON config file (defaults to BRD_CONFIG or config.json)")
+	versionFlag := fs.Bool("version", false, "Print the build version and exit")
 	if err := fs.Parse(args); err != nil {
-		return "", err
+		return cliOptions{}, err
 	}
 	if fs.NArg() > 0 {
-		return "", fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+		return cliOptions{}, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 	}
-	return resolveConfigPath(*cfgFlag, getenv), nil
+	return cliOptions{
+		configPath:  resolveConfigPath(*cfgFlag, getenv),
+		showVersion: *versionFlag,
+	}, nil
 }
 
 func resolveConfigPath(flagVal string, getenv func(string) string) string {

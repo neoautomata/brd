@@ -197,6 +197,18 @@
 			outline-offset: 2px;
 		}
 
+		.status-footer {
+			width: 100%;
+			text-align: center;
+			color: var(--color-text-muted);
+			font-size: 0.8125rem;
+			opacity: 0.75;
+		}
+
+		.version-line {
+			margin: 0;
+		}
+
 		@media (prefers-reduced-motion: reduce) {
 			*, *::before, *::after {
 				transition-duration: 0.01ms !important;
@@ -230,6 +242,11 @@
 				</div>
 			</form>
 		</main>
+		{{ if .version }}
+		<footer class="status-footer">
+			<p class="version-line">Version {{ .version }}</p>
+		</footer>
+		{{ end }}
 	</div>
 
 	<script>

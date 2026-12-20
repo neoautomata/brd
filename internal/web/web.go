@@ -94,6 +94,7 @@ type Dependencies struct {
 	Battery     BatteryProvider
 	Weather     WeatherProvider
 	Metrics     *metrics.Registry
+	Version     string
 	Now         func() time.Time
 }
 
@@ -107,6 +108,7 @@ type Server struct {
 	battery     BatteryProvider
 	weather     WeatherProvider
 	metrics     *metrics.Registry
+	version     string
 	nowFn       func() time.Time
 
 	csrfMu     sync.Mutex
@@ -135,6 +137,7 @@ func NewServer(deps Dependencies) *Server {
 		battery:     deps.Battery,
 		weather:     deps.Weather,
 		metrics:     deps.Metrics,
+		version:     strings.TrimSpace(deps.Version),
 		nowFn:       nowFn,
 		csrfTokens:  make(map[string]csrfEntry),
 	}
@@ -308,6 +311,7 @@ func (s *Server) handleView(w http.ResponseWriter, r *http.Request) {
 		"tokenExpiry":        tokExpiry,
 		"lastFullRefresh":    lastFullRef,
 		"fullRefreshElapsed": fullRefElapsed,
+		"version":            s.version,
 	}
 
 	renderTemplate(w, viewTmpl, data)
@@ -349,6 +353,7 @@ func (s *Server) handleEdit(w http.ResponseWriter, r *http.Request) {
 		"backURL":     "/?date=" + dateStr,
 		"csrfToken":   csrfToken,
 		"fileContent": sanitize.HTML(string(noteBytes)),
+		"version":     s.version,
 	}
 	renderTemplate(w, editTmpl, data)
 }
