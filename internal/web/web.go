@@ -190,6 +190,7 @@ func (s *Server) withMetrics(listener string, next http.Handler) http.Handler {
 
 func (s *Server) registerReadOnlyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", s.handleView)
+	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.HandleFunc("GET /quill.js", s.handleQuillJS)
 	mux.HandleFunc("GET /quill.snow.css", s.handleQuillCSS)
 
@@ -203,6 +204,17 @@ func (s *Server) registerReadOnlyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /screenshot2", s.serveDatedFile(1, "image/png", s.cfg.ScreenshotPath))
 	mux.HandleFunc("GET /img2", s.serveDatedFile(1, "application/octet-stream", s.cfg.ImagePath))
 	mux.HandleFunc("GET /img2.sha", s.serveDatedFile(1, "text/plain; charset=utf-8", s.cfg.HashPath))
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		return
+	}
+	// Ignore write error because the client may close early during a health probe.
+	_, _ = w.Write([]byte("ok\n"))
 }
 
 func (s *Server) handleQuillJS(w http.ResponseWriter, r *http.Request) {

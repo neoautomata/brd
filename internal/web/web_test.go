@@ -737,6 +737,7 @@ func TestAssetRoutes(t *testing.T) {
 		{"/window_screenshot", "win-today", "image/png", true, today},
 		{"/quill.snow.css", ".ql-editor", "text/css; charset=utf-8", false, ""},
 		{"/quill.js", "Quill", "application/javascript; charset=utf-8", false, ""},
+		{"/healthz", "ok\n", "text/plain; charset=utf-8", true, ""},
 	}
 
 	for _, tc := range routes {
@@ -1121,4 +1122,39 @@ func TestVersionFooterRendering(t *testing.T) {
 			t.Fatal("GET /edit rendered version line despite empty version")
 		}
 	})
+}
+
+func TestHealthzMethodsAndReadOnlyHandler(t *testing.T) {
+	srv, _ := newTestServer(t, &stubRegen{})
+
+	for _, tc := range []struct {
+		name    string
+		handler http.Handler
+	}{
+		{"full", srv.Handler()},
+		{"read_only", srv.ReadOnlyHandler()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			getRR := httptest.NewRecorder()
+			tc.handler.ServeHTTP(getRR, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+			if getRR.Code != http.StatusOK || getRR.Body.String() != "ok\n" {
+				t.Fatalf("GET /healthz = %d %q, want 200 ok\\n", getRR.Code, getRR.Body.String())
+			}
+			if got := getRR.Header().Get("Cache-Control"); got != "no-store" {
+				t.Fatalf("GET /healthz Cache-Control = %q, want no-store", got)
+			}
+
+			headRR := httptest.NewRecorder()
+			tc.handler.ServeHTTP(headRR, httptest.NewRequest(http.MethodHead, "/healthz", nil))
+			if headRR.Code != http.StatusOK || headRR.Body.Len() != 0 {
+				t.Fatalf("HEAD /healthz = %d body=%q, want 200 empty", headRR.Code, headRR.Body.String())
+			}
+
+			postRR := httptest.NewRecorder()
+			tc.handler.ServeHTTP(postRR, httptest.NewRequest(http.MethodPost, "/healthz", nil))
+			if postRR.Code != http.StatusMethodNotAllowed {
+				t.Fatalf("POST /healthz = %d, want 405", postRR.Code)
+			}
+		})
+	}
 }

@@ -65,6 +65,7 @@ The server lives in `cmd/brd` and `internal/*` under module `github.com/neoautom
 | Route                          | Method      | Listener              | Access          | Purpose                                                          |
 | :----------------------------- | :---------- | :-------------------- | :-------------- | :--------------------------------------------------------------- |
 | `/`                            | `GET`       | `local_addr`, `tsnet` | Public          | Render the dashboard for today or `?date=YYYY-MM-DD`             |
+| `/healthz`                     | `GET`       | `local_addr`, `tsnet` | Public          | Return `200 OK` (`ok`) for liveness and container health checks  |
 | `/quill.js`, `/quill.snow.css` | `GET`       | `local_addr`, `tsnet` | Public          | Serve embedded Quill 2 editor script and Snow theme styles       |
 | `/img`, `/img.sha`             | `GET`       | `local_addr`, `tsnet` | Public          | Serve today's 4bpp framebuffer and SHA-256 digest                |
 | `/img2`, `/img2.sha`           | `GET`       | `local_addr`, `tsnet` | Public          | Serve tomorrow's 4bpp framebuffer and SHA-256 digest             |
