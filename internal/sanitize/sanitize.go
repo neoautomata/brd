@@ -262,6 +262,13 @@ func filterAttributes(tag string, attrs []xhtml.Attribute) []xhtml.Attribute {
 			if tag == "input" {
 				addAttr(key, key)
 			}
+		case "data-list":
+			if tag == "li" {
+				switch val {
+				case "ordered", "bullet", "checked", "unchecked":
+					addAttr("data-list", val)
+				}
+			}
 		}
 	}
 

@@ -4,7 +4,8 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Edit {{ .dateHeader }} — BRD</title>
-	<script src="https://cdn.ckeditor.com/ckeditor5/41.4.2/super-build/ckeditor.js" integrity="sha384-rYSrhx9wCS96jy4mvIC0OXrQ2UwXLN2xvk3NpFt1QX88eNORTW8DkUT/uFBsNiko" crossorigin="anonymous"></script>
+	<link rel="stylesheet" href="/quill.snow.css">
+	<script src="/quill.js"></script>
 	<style>
 		:root {
 			--color-bg: #18181b;
@@ -114,19 +115,48 @@
 			color: #000000;
 		}
 
-		.editor-wrap .ck.ck-editor {
-			width: 100%;
-			max-width: 100%;
+		.editor-wrap .ql-toolbar.ql-snow {
+			background-color: #f4f4f5;
+			border: 1px solid var(--color-border);
+			border-bottom: 0;
+			border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 		}
 
-		.ck-editor__editable_inline {
+		.editor-wrap .ql-container.ql-snow {
 			width: 100%;
-			max-width: 500px; /* 540 - 40 (2x margin) */
+			max-width: 540px;
 			height: 665px; /* 960 - 40 (2x margin) - 74 (date) - 181 (weather) */
 			background-color: #ffffff;
 			color: #000000;
+			border: 1px solid var(--color-border);
+			border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 			font-family: sans-serif;
 			font-size: 48px;
+		}
+
+		.editor-wrap .ql-editor {
+			font-family: sans-serif;
+			font-size: 48px;
+			line-height: normal;
+			color: #000000;
+		}
+
+		.editor-wrap .ql-snow .ql-picker.ql-size {
+			width: 72px;
+		}
+
+		.editor-wrap .ql-snow .ql-picker.ql-size .ql-picker-label::before,
+		.editor-wrap .ql-snow .ql-picker.ql-size .ql-picker-item::before {
+			content: attr(data-value);
+		}
+
+		.editor-wrap .ql-snow .ql-picker.ql-size .ql-picker-label:not([data-value])::before,
+		.editor-wrap .ql-snow .ql-picker.ql-size .ql-picker-item:not([data-value])::before {
+			content: "48px";
+		}
+
+		#quill-editor {
+			display: none;
 		}
 
 		#editor {
@@ -234,6 +264,7 @@
 				<input type="hidden" name="csrf_token" value="{{ .csrfToken }}">
 				<label for="editor" class="field-label">Notes for {{ .dateHeader }}</label>
 				<div class="editor-wrap">
+					<div id="quill-editor"></div>
 					<textarea id="editor" name="contents">{{ .fileContent }}</textarea>
 				</div>
 				<div class="form-actions">
@@ -253,7 +284,44 @@
 		(function () {
 			const form = document.getElementById("edit-form");
 			const saveBtn = document.getElementById("save-btn");
+			const textarea = document.getElementById("editor");
+			const mount = document.getElementById("quill-editor");
+			let quill = null;
 			let submitting = false;
+
+			if (window.Quill && mount && textarea) {
+				const AlignStyle = Quill.import("attributors/style/align");
+				const SizeStyle = Quill.import("attributors/style/size");
+				const FontStyle = Quill.import("attributors/style/font");
+				SizeStyle.whitelist = ["28px", "32px", "36px", "42px", "48px", "54px", "60px", "66px", "72px"];
+				FontStyle.whitelist = ["sans-serif", "serif", "monospace"];
+				Quill.register(AlignStyle, true);
+				Quill.register(SizeStyle, true);
+				Quill.register(FontStyle, true);
+
+				mount.style.display = "block";
+				textarea.style.display = "none";
+
+				quill = new Quill(mount, {
+					theme: "snow",
+					placeholder: "Enter notes for this day",
+					modules: {
+						toolbar: [
+							[{ header: [1, 2, 3, 4, false] }, { size: SizeStyle.whitelist }, { font: FontStyle.whitelist }],
+							["bold", "italic", "underline", "strike", "code"],
+							[{ script: "sub" }, { script: "super" }, { color: [] }, { background: [] }],
+							[{ list: "ordered" }, { list: "bullet" }, { list: "check" }, { indent: "-1" }, { indent: "+1" }],
+							[{ align: [] }, "blockquote", "code-block"],
+							["link", "image", "clean"]
+						]
+					}
+				});
+
+				if (textarea.value) {
+					quill.clipboard.dangerouslyPasteHTML(textarea.value);
+				}
+			}
+
 			window.addEventListener("pageshow", function (event) {
 				if (event.persisted) {
 					window.location.reload();
@@ -264,108 +332,17 @@
 					event.preventDefault();
 					return;
 				}
+				if (quill) {
+					const hasText = quill.getText().trim().length > 0;
+					const hasMedia = quill.root.querySelector("img") !== null;
+					textarea.value = (hasText || hasMedia) ? quill.getSemanticHTML() : "";
+				}
 				submitting = true;
 				saveBtn.disabled = true;
 				saveBtn.setAttribute("aria-busy", "true");
 				saveBtn.textContent = "Saving\u2026";
 			});
 		})();
-
-		if (window.CKEDITOR && CKEDITOR.ClassicEditor) {
-			CKEDITOR.ClassicEditor.create(document.getElementById("editor"), {
-				toolbar: {
-					items: [
-						'findAndReplace', 'selectAll', '|',
-						'heading', '|',
-						'bold', 'italic', 'strikethrough', 'underline', 'code', 'subscript', 'superscript', 'removeFormat', '|',
-						'bulletedList', 'numberedList', 'todoList', '|',
-						'outdent', 'indent', '|',
-						'undo', 'redo',
-						'-',
-						'fontSize', 'fontFamily', 'fontColor', 'fontBackgroundColor', 'highlight', '|',
-						'alignment', '|',
-						'link', 'insertImage', 'blockQuote', 'insertTable', 'codeBlock', '|',
-						'specialCharacters', 'horizontalLine', 'pageBreak', '|',
-						'sourceEditing'
-					],
-					shouldNotGroupWhenFull: true
-				},
-				list: {
-					properties: {
-						styles: true,
-						startIndex: true,
-						reversed: true
-					}
-				},
-				heading: {
-					options: [
-						{ model: 'paragraph', title: 'Paragraph', class: 'ck-heading_paragraph' },
-						{ model: 'heading1', view: 'h1', title: 'Heading 1', class: 'ck-heading_heading1' },
-						{ model: 'heading2', view: 'h2', title: 'Heading 2', class: 'ck-heading_heading2' },
-						{ model: 'heading3', view: 'h3', title: 'Heading 3', class: 'ck-heading_heading3' },
-						{ model: 'heading4', view: 'h4', title: 'Heading 4', class: 'ck-heading_heading4' }
-					]
-				},
-				placeholder: 'Enter notes for this day',
-				fontFamily: {
-					options: [
-						'default',
-						'sans-serif',
-						'Arial, Helvetica, sans-serif',
-						'Courier New, Courier, monospace',
-						'Georgia, serif',
-						'Lucida Sans Unicode, Lucida Grande, sans-serif',
-						'Tahoma, Geneva, sans-serif',
-						'Times New Roman, Times, serif',
-						'Trebuchet MS, Helvetica, sans-serif',
-						'Verdana, Geneva, sans-serif'
-					],
-					supportAllValues: true
-				},
-				fontSize: {
-					options: [ 28, 32, 36, 42, 'default', 54, 60, 66, 72 ],
-					supportAllValues: true
-				},
-				link: {
-					decorators: {
-						addTargetToExternalLinks: true,
-						defaultProtocol: 'https://'
-					}
-				},
-				removePlugins: [
-					'AIAssistant',
-					'CKBox',
-					'CKFinder',
-					'CaseChange',
-					'Comments',
-					'DocumentOutline',
-					'EasyImage',
-					'ExportPdf',
-					'ExportWord',
-					'FormatPainter',
-					'HtmlEmbed',
-					'ImportWord',
-					'MathType',
-					'MediaEmbed',
-					'MultiLevelList',
-					'Pagination',
-					'PasteFromOfficeEnhanced',
-					'PresenceList',
-					'RealTimeCollaborativeComments',
-					'RealTimeCollaborativeRevisionHistory',
-					'RealTimeCollaborativeTrackChanges',
-					'RevisionHistory',
-					'SlashCommand',
-					'TableOfContents',
-					'Template',
-					'TrackChanges',
-					'TrackChangesData',
-					'WProofreader'
-				]
-			}).catch(function (error) {
-				console.error(error);
-			});
-		}
 	</script>
 </body>
 </html>

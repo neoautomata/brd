@@ -32,7 +32,7 @@ flowchart LR
 
 ### Design Rationale
 
-- **Single-binary deployment:** `internal/web` embeds HTML templates and CSS with `go:embed`, so the compiled binary needs no external template directory.
+- **Single-binary deployment:** `internal/web` embeds HTML templates and self-hosted Quill 2 editor assets (`quill.js`, `quill.snow.css`) with `go:embed`, so the compiled binary needs no external template directory or CDN.
 - **Pure-Go image conversion:** `internal/imgconv` crops, rotates, converts to 4bpp grayscale, and hashes PNG captures without ImageMagick or Python.
 - **Dual-listener isolation:** Keeping display reads on a read-only loopback listener separates LAN display traffic from authenticated Tailscale admin and editor routes.
 - **Persistent browser reuse:** `ChromedpFactory` keeps one headless Chromium process running across capture cycles and opens a new tab for each capture.
@@ -62,18 +62,18 @@ The server lives in `cmd/brd` and `internal/*` under module `github.com/neoautom
 
 ### HTTP API
 
-| Route                         | Method      | Listener              | Access          | Purpose                                                          |
-| :---------------------------- | :---------- | :-------------------- | :-------------- | :--------------------------------------------------------------- |
-| `/`                           | `GET`       | `local_addr`, `tsnet` | Public          | Render the dashboard for today or `?date=YYYY-MM-DD`             |
-| `/ckengine5.css`              | `GET`       | `local_addr`, `tsnet` | Public          | Serve embedded CKEditor content styles                           |
-| `/img`, `/img.sha`            | `GET`       | `local_addr`, `tsnet` | Public          | Serve today's 4bpp framebuffer and SHA-256 digest                |
-| `/img2`, `/img2.sha`          | `GET`       | `local_addr`, `tsnet` | Public          | Serve tomorrow's 4bpp framebuffer and SHA-256 digest             |
-| `/screenshot`, `/screenshot2` | `GET`       | `local_addr`, `tsnet` | Public          | Serve cropped PNG screenshots for today and tomorrow             |
-| `/window_screenshot`          | `GET`       | `local_addr`, `tsnet` | Public          | Serve the full PNG screenshot of the browser for today           |
-| `/edit`                       | `GET` only  | `tsnet` only          | Editor or Admin | Open the CKEditor note form and issue a CSRF token               |
-| `/update`                     | `POST` only | `tsnet` only          | Editor or Admin | Check CSRF token, sanitize HTML, save note, and regenerate image |
-| `/newtoken`                   | `GET` only  | `tsnet` only          | Admin           | Redirect to Google OAuth2 with a random state token and PKCE     |
-| `/savetoken`                  | `GET` only  | `tsnet` only          | Admin           | Check OAuth2 state, exchange code, and write `token.json`        |
+| Route                          | Method      | Listener              | Access          | Purpose                                                          |
+| :----------------------------- | :---------- | :-------------------- | :-------------- | :--------------------------------------------------------------- |
+| `/`                            | `GET`       | `local_addr`, `tsnet` | Public          | Render the dashboard for today or `?date=YYYY-MM-DD`             |
+| `/quill.js`, `/quill.snow.css` | `GET`       | `local_addr`, `tsnet` | Public          | Serve embedded Quill 2 editor script and Snow theme styles       |
+| `/img`, `/img.sha`             | `GET`       | `local_addr`, `tsnet` | Public          | Serve today's 4bpp framebuffer and SHA-256 digest                |
+| `/img2`, `/img2.sha`           | `GET`       | `local_addr`, `tsnet` | Public          | Serve tomorrow's 4bpp framebuffer and SHA-256 digest             |
+| `/screenshot`, `/screenshot2`  | `GET`       | `local_addr`, `tsnet` | Public          | Serve cropped PNG screenshots for today and tomorrow             |
+| `/window_screenshot`           | `GET`       | `local_addr`, `tsnet` | Public          | Serve the full PNG screenshot of the browser for today           |
+| `/edit`                        | `GET` only  | `tsnet` only          | Editor or Admin | Open the Quill note form and issue a CSRF token                  |
+| `/update`                      | `POST` only | `tsnet` only          | Editor or Admin | Check CSRF token, sanitize HTML, save note, and regenerate image |
+| `/newtoken`                    | `GET` only  | `tsnet` only          | Admin           | Redirect to Google OAuth2 with a random state token and PKCE     |
+| `/savetoken`                   | `GET` only  | `tsnet` only          | Admin           | Check OAuth2 state, exchange code, and write `token.json`        |
 
 - **Date limits:** `/`, `/edit`, and `/update` reject prior days and dates more than 365 days ahead (`400`).
 - **Update limits:** `/update` rejects request bodies larger than 1 MiB (`413`).
@@ -351,3 +351,8 @@ Import `grafana/brd-dashboard.json` in Grafana and select your VictoriaMetrics o
 > [!WARNING]
 > ESPHome `web_server` uses HTTP Basic authentication on port 80, and the display fetches `/img` and `/img.sha` over plain HTTP.
 > Isolate the display on a trusted local VLAN.
+
+## Attribution
+
+- [Weather data by Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Rich-text editing uses [Quill 2](https://quilljs.com/) (BSD-3-Clause), embedded locally in `internal/web/files/`.

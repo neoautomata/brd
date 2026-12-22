@@ -42,8 +42,11 @@ type csrfEntry struct {
 	expires time.Time
 }
 
-//go:embed files/ckengine5.css
-var cssData []byte
+//go:embed files/quill.js
+var quillJSData []byte
+
+//go:embed files/quill.snow.css
+var quillCSSData []byte
 
 //go:embed files/edit.tmpl
 var editTmplRaw string
@@ -187,7 +190,8 @@ func (s *Server) withMetrics(listener string, next http.Handler) http.Handler {
 
 func (s *Server) registerReadOnlyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", s.handleView)
-	mux.HandleFunc("GET /ckengine5.css", s.handleCSS)
+	mux.HandleFunc("GET /quill.js", s.handleQuillJS)
+	mux.HandleFunc("GET /quill.snow.css", s.handleQuillCSS)
 
 	mux.HandleFunc("GET /window_screenshot", s.serveDatedFile(0, "image/png", s.cfg.WindowScreenshotPath))
 	mux.HandleFunc("GET /screenshot", s.serveDatedFile(0, "image/png", s.cfg.ScreenshotPath))
@@ -201,10 +205,16 @@ func (s *Server) registerReadOnlyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /img2.sha", s.serveDatedFile(1, "text/plain; charset=utf-8", s.cfg.HashPath))
 }
 
-func (s *Server) handleCSS(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleQuillJS(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	http.ServeContent(w, r, "quill.js", time.Time{}, bytes.NewReader(quillJSData))
+}
+
+func (s *Server) handleQuillCSS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
-	http.ServeContent(w, r, "ckengine5.css", time.Time{}, bytes.NewReader(cssData))
+	http.ServeContent(w, r, "quill.snow.css", time.Time{}, bytes.NewReader(quillCSSData))
 }
 
 func (s *Server) serveDatedFile(dayOffset int, contentType string, pathFn func(string) string) http.HandlerFunc {

@@ -21,7 +21,8 @@ defaults:
   vmetrics_host: ""
 
 packages:
-  lilygo_t5_47_plus: github://hbast/lilygo_t5_47_plus/packages/lilygo_t5_47_plus.yaml@v1.0.0
+  # Pinned to tag v1.0.0 commit SHA for immutable builds.
+  lilygo_t5_47_plus: github://hbast/lilygo_t5_47_plus/packages/lilygo_t5_47_plus.yaml@05b86b2869c31696ac10598c4953a8e01afab37e
 
 esphome:
   name: ${name}

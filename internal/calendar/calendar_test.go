@@ -18,14 +18,13 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
-	gcal "google.golang.org/api/calendar/v3"
 )
 
 type stubFetcher struct {
-	fn func(calID, timeMin, timeMax string) ([]*gcal.Event, error)
+	fn func(calID, timeMin, timeMax string) ([]*Event, error)
 }
 
-func (s stubFetcher) ListEvents(_ context.Context, calID, timeMin, timeMax string) ([]*gcal.Event, error) {
+func (s stubFetcher) ListEvents(_ context.Context, calID, timeMin, timeMax string) ([]*Event, error) {
 	return s.fn(calID, timeMin, timeMax)
 }
 
@@ -37,24 +36,24 @@ func TestRenderHTMLDedupeSortAndTomorrowSkip(t *testing.T) {
 	now := time.Date(2026, 6, 15, 11, 0, 0, 0, zurich)
 
 	fetcher := stubFetcher{
-		fn: func(calID, timeMin, _ string) ([]*gcal.Event, error) {
+		fn: func(calID, timeMin, _ string) ([]*Event, error) {
 			if strings.HasPrefix(timeMin, "2026-06-15") {
 				if calID == "cal1@example.com" {
-					return []*gcal.Event{
-						{Id: "dup", Summary: "Lunch", Start: &gcal.EventDateTime{DateTime: "2026-06-15T12:00:00+02:00"}, End: &gcal.EventDateTime{DateTime: "2026-06-15T13:00:00+02:00"}},
-						{Id: "past", Summary: "Ended", Start: &gcal.EventDateTime{DateTime: "2026-06-15T08:00:00+02:00"}, End: &gcal.EventDateTime{DateTime: "2026-06-15T09:00:00+02:00"}},
-						{Id: "allday", Summary: "Holiday & Fun", Start: &gcal.EventDateTime{Date: "2026-06-15"}},
-						{Id: "badtime", Summary: "Corrupt", Start: &gcal.EventDateTime{DateTime: "not-a-time"}},
-						{Id: "nilstart", Summary: "NoStart", Start: nil},
+					return []*Event{
+						{ID: "dup", Summary: "Lunch", Start: &EventDateTime{DateTime: "2026-06-15T12:00:00+02:00"}, End: &EventDateTime{DateTime: "2026-06-15T13:00:00+02:00"}},
+						{ID: "past", Summary: "Ended", Start: &EventDateTime{DateTime: "2026-06-15T08:00:00+02:00"}, End: &EventDateTime{DateTime: "2026-06-15T09:00:00+02:00"}},
+						{ID: "allday", Summary: "Holiday & Fun", Start: &EventDateTime{Date: "2026-06-15"}},
+						{ID: "badtime", Summary: "Corrupt", Start: &EventDateTime{DateTime: "not-a-time"}},
+						{ID: "nilstart", Summary: "NoStart", Start: nil},
 					}, nil
 				}
-				return []*gcal.Event{
-					{Id: "dup", Summary: "Lunch", Start: &gcal.EventDateTime{DateTime: "2026-06-15T12:00:00+02:00"}, End: &gcal.EventDateTime{DateTime: "2026-06-15T13:00:00+02:00"}},
+				return []*Event{
+					{ID: "dup", Summary: "Lunch", Start: &EventDateTime{DateTime: "2026-06-15T12:00:00+02:00"}, End: &EventDateTime{DateTime: "2026-06-15T13:00:00+02:00"}},
 				}, nil
 			}
 			// Tomorrow has only an event with invalid start timestamp -> filtered out
-			return []*gcal.Event{
-				{Id: "tmr-bad", Summary: "BadTomorrow", Start: &gcal.EventDateTime{DateTime: "invalid"}},
+			return []*Event{
+				{ID: "tmr-bad", Summary: "BadTomorrow", Start: &EventDateTime{DateTime: "invalid"}},
 			}, nil
 		},
 	}
@@ -101,21 +100,21 @@ func TestRenderHTMLDSTFallbackMultiDayDedupeAndEndlessEvents(t *testing.T) {
 
 	var queriedMins []string
 	fetcher := stubFetcher{
-		fn: func(_, timeMin, _ string) ([]*gcal.Event, error) {
+		fn: func(_, timeMin, _ string) ([]*Event, error) {
 			queriedMins = append(queriedMins, timeMin)
 			if strings.HasPrefix(timeMin, "2026-10-25") {
-				return []*gcal.Event{
-					{Id: "conf", Summary: "Multi-Day Conf", Start: &gcal.EventDateTime{Date: "2026-10-25"}, End: &gcal.EventDateTime{Date: "2026-10-27"}},
-					{Id: "overnight", Summary: "Night Shift", Start: &gcal.EventDateTime{DateTime: "2026-10-25T22:00:00+01:00"}, End: &gcal.EventDateTime{DateTime: "2026-10-26T06:00:00+01:00"}},
-					{Id: "endless-past", Summary: "Old Reminder", Start: &gcal.EventDateTime{DateTime: "2026-10-25T09:00:00+01:00"}},
-					{Id: "endless-future", Summary: "Future Reminder", Start: &gcal.EventDateTime{DateTime: "2026-10-25T15:00:00+01:00"}},
+				return []*Event{
+					{ID: "conf", Summary: "Multi-Day Conf", Start: &EventDateTime{Date: "2026-10-25"}, End: &EventDateTime{Date: "2026-10-27"}},
+					{ID: "overnight", Summary: "Night Shift", Start: &EventDateTime{DateTime: "2026-10-25T22:00:00+01:00"}, End: &EventDateTime{DateTime: "2026-10-26T06:00:00+01:00"}},
+					{ID: "endless-past", Summary: "Old Reminder", Start: &EventDateTime{DateTime: "2026-10-25T09:00:00+01:00"}},
+					{ID: "endless-future", Summary: "Future Reminder", Start: &EventDateTime{DateTime: "2026-10-25T15:00:00+01:00"}},
 				}, nil
 			}
 			if strings.HasPrefix(timeMin, "2026-10-26") {
-				return []*gcal.Event{
-					{Id: "conf", Summary: "Multi-Day Conf", Start: &gcal.EventDateTime{Date: "2026-10-25"}, End: &gcal.EventDateTime{Date: "2026-10-27"}},
-					{Id: "overnight", Summary: "Night Shift", Start: &gcal.EventDateTime{DateTime: "2026-10-25T22:00:00+01:00"}, End: &gcal.EventDateTime{DateTime: "2026-10-26T06:00:00+01:00"}},
-					{Id: "tmr-only", Summary: "Monday Sync", Start: &gcal.EventDateTime{DateTime: "2026-10-26T09:00:00+01:00"}, End: &gcal.EventDateTime{DateTime: "2026-10-26T10:00:00+01:00"}},
+				return []*Event{
+					{ID: "conf", Summary: "Multi-Day Conf", Start: &EventDateTime{Date: "2026-10-25"}, End: &EventDateTime{Date: "2026-10-27"}},
+					{ID: "overnight", Summary: "Night Shift", Start: &EventDateTime{DateTime: "2026-10-25T22:00:00+01:00"}, End: &EventDateTime{DateTime: "2026-10-26T06:00:00+01:00"}},
+					{ID: "tmr-only", Summary: "Monday Sync", Start: &EventDateTime{DateTime: "2026-10-26T09:00:00+01:00"}, End: &EventDateTime{DateTime: "2026-10-26T10:00:00+01:00"}},
 				}, nil
 			}
 			return nil, nil
@@ -168,12 +167,12 @@ func TestEventsPartialFailureAndNilReceiver(t *testing.T) {
 		Calendars: []string{"fail@example.com", "ok@example.com"},
 		Location:  time.UTC,
 		Fetcher: stubFetcher{
-			fn: func(calID, _, _ string) ([]*gcal.Event, error) {
+			fn: func(calID, _, _ string) ([]*Event, error) {
 				if calID == "fail@example.com" {
 					return nil, errors.New("upstream 503")
 				}
-				return []*gcal.Event{
-					{Id: "ok-1", Summary: "Standup", Start: &gcal.EventDateTime{Date: "2026-06-15"}},
+				return []*Event{
+					{ID: "ok-1", Summary: "Standup", Start: &EventDateTime{Date: "2026-06-15"}},
 				}, nil
 			},
 		},
@@ -186,7 +185,7 @@ func TestEventsPartialFailureAndNilReceiver(t *testing.T) {
 	if err != nil {
 		t.Fatalf("partial failure should succeed, got %v", err)
 	}
-	if len(events) != 1 || events[0].Id != "ok-1" {
+	if len(events) != 1 || events[0].ID != "ok-1" {
 		t.Errorf("events = %+v, want [ok-1]", events)
 	}
 }
@@ -196,7 +195,7 @@ func TestEventsAllCalendarsFailReturnsError(t *testing.T) {
 		Calendars: []string{"cal1@example.com", "cal2@example.com"},
 		Location:  time.UTC,
 		Fetcher: stubFetcher{
-			fn: func(_, _, _ string) ([]*gcal.Event, error) {
+			fn: func(_, _, _ string) ([]*Event, error) {
 				return nil, errors.New("upstream 503")
 			},
 		},
@@ -215,7 +214,7 @@ func TestOAuthStateValidationAndExpiry(t *testing.T) {
 	svc, err := NewService(context.Background(), Options{
 		Location: time.UTC,
 		Now:      func() time.Time { return currentTime },
-		Fetcher:  stubFetcher{fn: func(_, _, _ string) ([]*gcal.Event, error) { return nil, nil }},
+		Fetcher:  stubFetcher{fn: func(_, _, _ string) ([]*Event, error) { return nil, nil }},
 	})
 	if err != nil {
 		t.Fatalf("NewService failed: %v", err)
@@ -751,18 +750,18 @@ func TestAllDayEventTimezoneBoundaryFiltering(t *testing.T) {
 	target := time.Date(2026, 6, 15, 10, 0, 0, 0, zurich)
 
 	fetcher := stubFetcher{
-		fn: func(_, _, _ string) ([]*gcal.Event, error) {
-			return []*gcal.Event{
+		fn: func(_, _, _ string) ([]*Event, error) {
+			return []*Event{
 				// Yesterday's UTC all-day event (ends 2026-06-15 00:00Z > 2026-06-14 22:00Z).
-				{Id: "yesterday", Summary: "Yesterday Holiday", Start: &gcal.EventDateTime{Date: "2026-06-14"}, End: &gcal.EventDateTime{Date: "2026-06-15"}},
+				{ID: "yesterday", Summary: "Yesterday Holiday", Start: &EventDateTime{Date: "2026-06-14"}, End: &EventDateTime{Date: "2026-06-15"}},
 				// Tomorrow's UTC all-day event (could leak in negative UTC offsets).
-				{Id: "tomorrow", Summary: "Tomorrow Holiday", Start: &gcal.EventDateTime{Date: "2026-06-16"}, End: &gcal.EventDateTime{Date: "2026-06-17"}},
+				{ID: "tomorrow", Summary: "Tomorrow Holiday", Start: &EventDateTime{Date: "2026-06-16"}, End: &EventDateTime{Date: "2026-06-17"}},
 				// Multi-day all-day event covering today.
-				{Id: "multiday", Summary: "Conference", Start: &gcal.EventDateTime{Date: "2026-06-14"}, End: &gcal.EventDateTime{Date: "2026-06-16"}},
+				{ID: "multiday", Summary: "Conference", Start: &EventDateTime{Date: "2026-06-14"}, End: &EventDateTime{Date: "2026-06-16"}},
 				// Single-day all-day event for today with exclusive end.
-				{Id: "today", Summary: "Today Holiday", Start: &gcal.EventDateTime{Date: "2026-06-15"}, End: &gcal.EventDateTime{Date: "2026-06-16"}},
+				{ID: "today", Summary: "Today Holiday", Start: &EventDateTime{Date: "2026-06-15"}, End: &EventDateTime{Date: "2026-06-16"}},
 				// Single-day all-day event with omitted End.
-				{Id: "today-no-end", Summary: "Today No End", Start: &gcal.EventDateTime{Date: "2026-06-15"}},
+				{ID: "today-no-end", Summary: "Today No End", Start: &EventDateTime{Date: "2026-06-15"}},
 			}, nil
 		},
 	}
@@ -783,7 +782,7 @@ func TestAllDayEventTimezoneBoundaryFiltering(t *testing.T) {
 	}
 	gotIDs := make(map[string]bool, len(events))
 	for _, ev := range events {
-		gotIDs[ev.Id] = true
+		gotIDs[ev.ID] = true
 	}
 	if gotIDs["yesterday"] {
 		t.Error("yesterday all-day event leaked onto today")
@@ -813,7 +812,7 @@ func TestTokenExpiryUsesCachedValueWithoutNetwork(t *testing.T) {
 
 	svc, err := NewService(context.Background(), Options{
 		Location: zurich,
-		Fetcher:  stubFetcher{fn: func(_, _, _ string) ([]*gcal.Event, error) { return nil, nil }},
+		Fetcher:  stubFetcher{fn: func(_, _, _ string) ([]*Event, error) { return nil, nil }},
 	})
 	if err != nil {
 		t.Fatalf("NewService failed: %v", err)
@@ -834,7 +833,7 @@ func TestTokenExpiryUsesCachedValueWithoutNetwork(t *testing.T) {
 func TestCloseWaitsForRefreshLoopExit(t *testing.T) {
 	svc, err := NewService(context.Background(), Options{
 		Location: time.UTC,
-		Fetcher:  stubFetcher{fn: func(_, _, _ string) ([]*gcal.Event, error) { return nil, nil }},
+		Fetcher:  stubFetcher{fn: func(_, _, _ string) ([]*Event, error) { return nil, nil }},
 	})
 	if err != nil {
 		t.Fatalf("NewService failed: %v", err)
@@ -863,15 +862,15 @@ func TestCloseWaitsForRefreshLoopExit(t *testing.T) {
 func TestDeterministicDeduplicationAndBoundedStates(t *testing.T) {
 	now := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
 	fetcher := stubFetcher{
-		fn: func(calID, _, _ string) ([]*gcal.Event, error) {
+		fn: func(calID, _, _ string) ([]*Event, error) {
 			if calID == "first@example.com" {
 				time.Sleep(15 * time.Millisecond) // Finish second to verify config order still wins.
-				return []*gcal.Event{
-					{Id: "shared", Summary: "Full Title", Start: &gcal.EventDateTime{Date: "2026-06-15"}},
+				return []*Event{
+					{ID: "shared", Summary: "Full Title", Start: &EventDateTime{Date: "2026-06-15"}},
 				}, nil
 			}
-			return []*gcal.Event{
-				{Id: "shared", Summary: "Busy", Start: &gcal.EventDateTime{Date: "2026-06-15"}},
+			return []*Event{
+				{ID: "shared", Summary: "Busy", Start: &EventDateTime{Date: "2026-06-15"}},
 			}, nil
 		},
 	}
@@ -916,5 +915,77 @@ func TestDeterministicDeduplicationAndBoundedStates(t *testing.T) {
 	}
 	if _, evErr := missingSvc.Events(context.Background(), now); evErr == nil || !strings.Contains(evErr.Error(), "read client secret file") {
 		t.Errorf("Events() error = %v, want preserved startup error", evErr)
+	}
+}
+
+func TestGoogleEventFetcherListEventsPaginationAndErrors(t *testing.T) {
+	var pageCalls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pageCalls++
+		if r.Method != http.MethodGet {
+			t.Errorf("method = %s, want GET", r.Method)
+		}
+		if r.URL.RawPath != "" && !strings.Contains(r.URL.RawPath, "family%2Bcal%40group.calendar.google.com") {
+			t.Errorf("raw path = %q, want escaped calendar ID", r.URL.RawPath)
+		}
+		q := r.URL.Query()
+		if q.Get("showDeleted") != "false" || q.Get("singleEvents") != "true" || q.Get("orderBy") != "startTime" {
+			t.Errorf("unexpected query params: %v", q)
+		}
+		if q.Get("timeMin") != "2026-06-15T00:00:00Z" || q.Get("timeMax") != "2026-06-16T00:00:00Z" {
+			t.Errorf("unexpected time range: %v", q)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		if q.Get("pageToken") == "" {
+			fmt.Fprint(w, `{"items":[{"id":"e1","summary":"First","start":{"date":"2026-06-15"}}],"nextPageToken":"p2"}`)
+			return
+		}
+		if q.Get("pageToken") == "p2" {
+			fmt.Fprint(w, `{"items":[{"id":"e2","summary":"Second","start":{"dateTime":"2026-06-15T10:00:00Z"},"end":{"dateTime":"2026-06-15T11:00:00Z"}}]}`)
+			return
+		}
+		t.Errorf("unexpected pageToken %q", q.Get("pageToken"))
+	}))
+	defer srv.Close()
+
+	fetcher := &googleEventFetcher{client: srv.Client(), baseURL: srv.URL}
+	events, err := fetcher.ListEvents(context.Background(), "family+cal@group.calendar.google.com", "2026-06-15T00:00:00Z", "2026-06-16T00:00:00Z")
+	if err != nil {
+		t.Fatalf("ListEvents failed: %v", err)
+	}
+	if pageCalls != 2 {
+		t.Errorf("pageCalls = %d, want 2", pageCalls)
+	}
+	if len(events) != 2 || events[0].ID != "e1" || events[1].ID != "e2" {
+		t.Fatalf("events = %+v, want [e1, e2]", events)
+	}
+
+	// Nil receiver or nil HTTP client fails closed.
+	var nilFetcher *googleEventFetcher
+	if _, err := nilFetcher.ListEvents(context.Background(), "primary", "", ""); err == nil {
+		t.Fatal("expected error for nil fetcher")
+	}
+	if _, err := (&googleEventFetcher{}).ListEvents(context.Background(), "primary", "", ""); err == nil {
+		t.Fatal("expected error for nil HTTP client")
+	}
+
+	// Non-200 HTTP status returns an error.
+	errSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}))
+	defer errSrv.Close()
+	if _, err := (&googleEventFetcher{client: errSrv.Client(), baseURL: errSrv.URL}).ListEvents(context.Background(), "primary", "", ""); err == nil || !strings.Contains(err.Error(), "HTTP 401") {
+		t.Errorf("HTTP 401 error = %v, want HTTP 401 message", err)
+	}
+
+	// Invalid JSON returns a decode error.
+	badJSONSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{invalid`)
+	}))
+	defer badJSONSrv.Close()
+	if _, err := (&googleEventFetcher{client: badJSONSrv.Client(), baseURL: badJSONSrv.URL}).ListEvents(context.Background(), "primary", "", ""); err == nil || !strings.Contains(err.Error(), "decode calendar response") {
+		t.Errorf("bad JSON error = %v, want decode error", err)
 	}
 }

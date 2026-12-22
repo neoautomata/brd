@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -19,14 +21,15 @@ import (
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
-	gcal "google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 
 	"github.com/neoautomata/brd/internal/atomicfile"
 	"github.com/neoautomata/brd/internal/metrics"
 )
 
 const (
+	calendarReadonlyScope  = "https://www.googleapis.com/auth/calendar.readonly"
+	defaultAPIBaseURL      = "https://www.googleapis.com/calendar/v3"
+	maxAPIResponseBytes    = 10 << 20
 	oauthStateBytes        = 32
 	oauthStateTTL          = 10 * time.Minute
 	maxPendingStates       = 256
@@ -37,6 +40,25 @@ const (
 	maxEventPages          = 20
 )
 
+// EventDateTime holds the date or RFC3339 timestamp for an event boundary.
+type EventDateTime struct {
+	Date     string `json:"date"`
+	DateTime string `json:"dateTime"`
+}
+
+// Event represents a Google Calendar event returned by the Events.List API.
+type Event struct {
+	ID      string         `json:"id"`
+	Summary string         `json:"summary"`
+	Start   *EventDateTime `json:"start"`
+	End     *EventDateTime `json:"end"`
+}
+
+type eventsListResponse struct {
+	Items         []*Event `json:"items"`
+	NextPageToken string   `json:"nextPageToken"`
+}
+
 type pendingOAuthState struct {
 	verifier string
 	expires  time.Time
@@ -44,36 +66,76 @@ type pendingOAuthState struct {
 
 // EventFetcher lists calendar events for one calendar ID in a time range.
 type EventFetcher interface {
-	ListEvents(ctx context.Context, calID, timeMin, timeMax string) ([]*gcal.Event, error)
+	ListEvents(ctx context.Context, calID, timeMin, timeMax string) ([]*Event, error)
 }
 
 type googleEventFetcher struct {
-	srv *gcal.Service
+	client  *http.Client
+	baseURL string
 }
 
-func (g *googleEventFetcher) ListEvents(ctx context.Context, calID, timeMin, timeMax string) ([]*gcal.Event, error) {
-	var items []*gcal.Event
+func (g *googleEventFetcher) ListEvents(ctx context.Context, calID, timeMin, timeMax string) ([]*Event, error) {
+	if g == nil || g.client == nil {
+		return nil, errors.New("calendar HTTP client is nil")
+	}
+	baseURL := strings.TrimRight(g.baseURL, "/")
+	if baseURL == "" {
+		baseURL = defaultAPIBaseURL
+	}
+
+	var items []*Event
 	pageToken := ""
 	for page := 0; page < maxEventPages; page++ {
-		call := g.srv.Events.List(calID).
-			Context(ctx).
-			ShowDeleted(false).
-			SingleEvents(true).
-			TimeMin(timeMin).
-			TimeMax(timeMax).
-			OrderBy("startTime")
-		if pageToken != "" {
-			call = call.PageToken(pageToken)
+		q := url.Values{}
+		q.Set("showDeleted", "false")
+		q.Set("singleEvents", "true")
+		q.Set("orderBy", "startTime")
+		if timeMin != "" {
+			q.Set("timeMin", timeMin)
 		}
-		resp, err := call.Do()
+		if timeMax != "" {
+			q.Set("timeMax", timeMax)
+		}
+		if pageToken != "" {
+			q.Set("pageToken", pageToken)
+		}
+
+		endpoint := fmt.Sprintf("%s/calendars/%s/events?%s", baseURL, url.PathEscape(calID), q.Encode())
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, fmt.Errorf("create calendar request: %w", err)
+		}
+		req.Header.Set("Accept", "application/json")
+
+		resp, err := g.client.Do(req)
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, resp.Items...)
-		if resp.NextPageToken == "" {
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxAPIResponseBytes+1))
+		resp.Body.Close()
+		if readErr != nil {
+			return nil, fmt.Errorf("read calendar response: %w", readErr)
+		}
+		if resp.StatusCode != http.StatusOK {
+			msg := strings.TrimSpace(string(body))
+			if len(msg) > 256 {
+				msg = msg[:256]
+			}
+			return nil, fmt.Errorf("calendar API returned HTTP %d: %s", resp.StatusCode, msg)
+		}
+		if len(body) > maxAPIResponseBytes {
+			return nil, fmt.Errorf("calendar API response exceeded %d bytes", maxAPIResponseBytes)
+		}
+
+		var pageResp eventsListResponse
+		if err := json.Unmarshal(body, &pageResp); err != nil {
+			return nil, fmt.Errorf("decode calendar response: %w", err)
+		}
+		items = append(items, pageResp.Items...)
+		if pageResp.NextPageToken == "" {
 			return items, nil
 		}
-		pageToken = resp.NextPageToken
+		pageToken = pageResp.NextPageToken
 	}
 	log.Printf("Warning: calendar %s reached page limit %d and truncated results", calID, maxEventPages)
 	return items, nil
@@ -222,7 +284,7 @@ func (s *Service) loadOAuthConfigLocked() (*oauth2.Config, error) {
 		return nil, fmt.Errorf("read client secret file: %w", err)
 	}
 
-	cfg, err = google.ConfigFromJSON(b, gcal.CalendarReadonlyScope)
+	cfg, err = google.ConfigFromJSON(b, calendarReadonlyScope)
 	if err != nil {
 		return nil, fmt.Errorf("parse client secret JSON: %w", err)
 	}
@@ -320,16 +382,9 @@ func (s *Service) setupServiceLocked(ctx context.Context, providedTok *oauth2.To
 	tokSrc := cfg.TokenSource(oauthCtx, liveTok)
 	client := oauth2.NewClient(oauthCtx, tokSrc)
 
-	srv, err := gcal.NewService(initCtx, option.WithHTTPClient(client))
-	if err != nil {
-		refreshCancel()
-		s.recordSetupError(err)
-		return err
-	}
-
 	done := make(chan struct{})
 	s.mu.Lock()
-	s.fetcher = &googleEventFetcher{srv: srv}
+	s.fetcher = &googleEventFetcher{client: client, baseURL: defaultAPIBaseURL}
 	s.tokSrc = tokSrc
 	s.accessTok = liveTok.AccessToken
 	s.tokenExpiry = liveTok.Expiry
@@ -422,7 +477,7 @@ func (s *Service) refreshTokenLoop(ctx context.Context, tokSrc oauth2.TokenSourc
 }
 
 // Events fetches, deduplicates, and sorts events for the day containing t.
-func (s *Service) Events(ctx context.Context, t time.Time) ([]*gcal.Event, error) {
+func (s *Service) Events(ctx context.Context, t time.Time) ([]*Event, error) {
 	if s == nil {
 		return nil, errors.New("calendar service is not initialized")
 	}
@@ -449,7 +504,7 @@ func (s *Service) Events(ctx context.Context, t time.Time) ([]*gcal.Event, error
 
 	type calResult struct {
 		cal   string
-		items []*gcal.Event
+		items []*Event
 		err   error
 	}
 
@@ -469,7 +524,7 @@ func (s *Service) Events(ctx context.Context, t time.Time) ([]*gcal.Event, error
 	}
 	wg.Wait()
 
-	var events []*gcal.Event
+	var events []*Event
 	var firstErr error
 	successCount := 0
 	failCount := 0
@@ -502,11 +557,11 @@ func (s *Service) Events(ctx context.Context, t time.Time) ([]*gcal.Event, error
 		if ev == nil || !isAllDayEventOnDate(ev, targetDate) {
 			continue
 		}
-		if ev.Id != "" {
-			if _, ok := seen[ev.Id]; ok {
+		if ev.ID != "" {
+			if _, ok := seen[ev.ID]; ok {
 				continue
 			}
-			seen[ev.Id] = struct{}{}
+			seen[ev.ID] = struct{}{}
 		}
 		deduped = append(deduped, ev)
 	}
@@ -533,8 +588,8 @@ func (s *Service) RenderHTML(ctx context.Context, t time.Time) (string, error) {
 	for _, ev := range events {
 		if li := formatEventLi(ev, now, s.loc); li != "" {
 			lines = append(lines, li)
-			if ev.Id != "" {
-				todayRenderedIDs[ev.Id] = struct{}{}
+			if ev.ID != "" {
+				todayRenderedIDs[ev.ID] = struct{}{}
 			}
 		}
 	}
@@ -552,8 +607,8 @@ func (s *Service) RenderHTML(ctx context.Context, t time.Time) (string, error) {
 		} else {
 			var tomorrowLines []string
 			for _, ev := range tomorrowEvents {
-				if ev != nil && ev.Id != "" {
-					if _, dup := todayRenderedIDs[ev.Id]; dup {
+				if ev != nil && ev.ID != "" {
+					if _, dup := todayRenderedIDs[ev.ID]; dup {
 						continue
 					}
 				}
@@ -779,7 +834,7 @@ func (s *Service) pruneStatesLocked(now time.Time) {
 	}
 }
 
-func sortEvents(events []*gcal.Event) {
+func sortEvents(events []*Event) {
 	sort.Slice(events, func(i, j int) bool {
 		a, b := events[i], events[j]
 
@@ -791,7 +846,7 @@ func sortEvents(events []*gcal.Event) {
 			if a.Summary != b.Summary {
 				return a.Summary < b.Summary
 			}
-			return a.Id < b.Id
+			return a.ID < b.ID
 		}
 
 		aAllDay := a.Start.Date != ""
@@ -803,7 +858,7 @@ func sortEvents(events []*gcal.Event) {
 			if a.Summary != b.Summary {
 				return a.Summary < b.Summary
 			}
-			return a.Id < b.Id
+			return a.ID < b.ID
 		}
 
 		aStart, aStartErr := time.Parse(time.RFC3339, a.Start.DateTime)
@@ -834,11 +889,11 @@ func sortEvents(events []*gcal.Event) {
 		if a.Summary != b.Summary {
 			return a.Summary < b.Summary
 		}
-		return a.Id < b.Id
+		return a.ID < b.ID
 	})
 }
 
-func isAllDayEventOnDate(event *gcal.Event, targetDate string) bool {
+func isAllDayEventOnDate(event *Event, targetDate string) bool {
 	if event == nil || event.Start == nil || event.Start.Date == "" {
 		return true
 	}
@@ -851,7 +906,7 @@ func isAllDayEventOnDate(event *gcal.Event, targetDate string) bool {
 	return event.Start.Date == targetDate
 }
 
-func formatEventLi(event *gcal.Event, now time.Time, loc *time.Location) string {
+func formatEventLi(event *Event, now time.Time, loc *time.Location) string {
 	if event == nil || event.Start == nil {
 		return ""
 	}

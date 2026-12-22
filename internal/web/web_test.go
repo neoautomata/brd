@@ -257,7 +257,7 @@ func TestReadOnlyHandlerExposesOnlyDisplayAndAssets(t *testing.T) {
 		t.Fatalf("write img: %v", err)
 	}
 
-	for _, path := range []string{"/", "/ckengine5.css", "/img"} {
+	for _, path := range []string{"/", "/quill.js", "/quill.snow.css", "/img"} {
 		rr := httptest.NewRecorder()
 		ro.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
 		if rr.Code != http.StatusOK {
@@ -468,9 +468,9 @@ func TestEditorCanEditAndUpdateWithCSRFAndSanitization(t *testing.T) {
 		`href="/?date=2026-06-15"`,
 		`:focus-visible`,
 		`prefers-reduced-motion`,
-		`ckeditor5/41.4.2/super-build/ckeditor.js`,
-		`integrity="sha384-`,
-		`crossorigin="anonymous"`,
+		`href="/quill.snow.css"`,
+		`src="/quill.js"`,
+		`new Quill(`,
 		`pageshow`,
 		`window.location.reload()`,
 	} {
@@ -478,7 +478,7 @@ func TestEditorCanEditAndUpdateWithCSRFAndSanitization(t *testing.T) {
 			t.Errorf("GET /edit missing expected accessibility/layout/security marker %q", want)
 		}
 	}
-	for _, unwanted := range []string{"evil()", "mediaEmbed", "htmlEmbed", "toggleDownloadable"} {
+	for _, unwanted := range []string{"evil()", "cdn.ckeditor.com", "ckeditor5"} {
 		if strings.Contains(editBody, unwanted) {
 			t.Errorf("GET /edit unexpectedly contains %q", unwanted)
 		}
@@ -735,7 +735,8 @@ func TestAssetRoutes(t *testing.T) {
 		{"/screenshot", "png-today", "image/png", true, today},
 		{"/screenshot2", "png-tomorrow", "image/png", true, tomorrow},
 		{"/window_screenshot", "win-today", "image/png", true, today},
-		{"/ckengine5.css", ".ck-content", "text/css; charset=utf-8", false, ""},
+		{"/quill.snow.css", ".ql-editor", "text/css; charset=utf-8", false, ""},
+		{"/quill.js", "Quill", "application/javascript; charset=utf-8", false, ""},
 	}
 
 	for _, tc := range routes {

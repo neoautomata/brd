@@ -151,7 +151,7 @@ func (r *Registry) RecordHTTPRequest(listener, route string, status int) {
 // NormalizeRoute maps a request path to a bounded label value.
 func NormalizeRoute(path string) string {
 	switch path {
-	case "/", "/ckengine5.css",
+	case "/", "/quill.js", "/quill.snow.css",
 		"/img", "/img.sha",
 		"/img2", "/img2.sha",
 		"/screenshot", "/screenshot2", "/window_screenshot",

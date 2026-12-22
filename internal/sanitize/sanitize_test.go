@@ -146,6 +146,12 @@ func TestHTML(t *testing.T) {
 			wantContains: []string{`<a href="https://first.example" title="First">Link</a>`},
 			wantAbsent:   []string{"second.example", "Second"},
 		},
+		{
+			name:         "allows Quill data-list values only on li elements",
+			input:        `<ol><li data-list="checked">Done</li><li data-list="unchecked">Todo</li><li data-list="bullet">Item</li><li data-list="ordered">Num</li><li data-list="evil">Bad</li></ol><p data-list="bullet">NotList</p>`,
+			wantContains: []string{`<li data-list="checked">Done</li>`, `<li data-list="unchecked">Todo</li>`, `<li data-list="bullet">Item</li>`, `<li data-list="ordered">Num</li>`, `<li>Bad</li>`, `<p>NotList</p>`},
+			wantAbsent:   []string{`data-list="evil"`, `<p data-list=`},
+		},
 	}
 
 	for _, tc := range tests {
